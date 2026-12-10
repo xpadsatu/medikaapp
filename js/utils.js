@@ -1,0 +1,149 @@
+window.OptikCloud = window.OptikCloud || {};
+
+window.OptikCloud.Utils = {
+  formatRupiah(amount) {
+    const num = Number(amount) || 0;
+    const prefix = num < 0 ? '-Rp ' : 'Rp ';
+    return prefix + Math.abs(num).toLocaleString('id-ID');
+  },
+
+  formatCompactRupiah(amount) {
+    const num = Number(amount) || 0;
+    const abs = Math.abs(num);
+    const sign = num < 0 ? '-' : '';
+    if (abs >= 1000000000) return `${sign}${(abs / 1000000000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (abs >= 1000000) return `${sign}${(abs / 1000000).toFixed(1).replace(/\.0$/, '')}jt`;
+    if (abs >= 1000) return `${sign}${Math.round(abs / 1000)}rb`;
+    return `${sign}${abs}`;
+  },
+
+  parseMoney(val) {
+    const digits = String(val || '').replace(/\D/g, '');
+    return digits ? parseInt(digits, 10) : 0;
+  },
+
+  formatMoneyInput(val) {
+    const num = this.parseMoney(val);
+    return num > 0 ? num.toLocaleString('id-ID') : '';
+  },
+
+  formatDateTime(isoString) {
+    if (!isoString) return '-';
+    const d = new Date(isoString);
+    return d.toLocaleString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  },
+
+  formatTime(isoString) {
+    if (!isoString) return '-';
+    const d = new Date(isoString);
+    return d.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  },
+
+  isToday(isoString) {
+    if (!isoString) return false;
+    const d = new Date(isoString);
+    const now = new Date();
+    return (
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate()
+    );
+  },
+
+  escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  },
+
+  generateId(prefix = 'id') {
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  },
+
+  buildWhatsAppMessage(tx, branchName) {
+    const statusText =
+      tx.lensStatus === 'Siap Diambil'
+        ? 'sudah *SIAP DIAMBIL* di toko'
+        : tx.lensStatus === 'Tiba di Cabang'
+        ? 'sudah *TIBA DI CABANG* dan sedang tahap akhir pemeriksaan'
+        : 'sedang dalam proses pengerjaan di laboratorium (*Menunggu Lab*)';
+
+    const total = Number(tx.totalAmount) || Number(tx.amount) || 0;
+    const paid = Number(tx.paidAmount) || 0;
+    const remaining = Math.max(0, total - paid);
+    const paymentInfo =
+      tx.paymentStatus === 'Lunas' || remaining === 0
+        ? 'Status pembayaran: *LUNAS*.'
+        : `Status pembayaran: *DP / Uang Muka* (Sisa pelunasan: *${this.formatRupiah(remaining)}*).`;
+
+    return [
+      `Halo Kak *${tx.customerName || 'Pelanggan'}*,`,
+      ``,
+      `Kami dari *OptikCloud (${branchName})* menginformasikan bahwa pesanan kacamata Anda:`,
+      `• Kategori: ${tx.category}`,
+      `• No. Order: ${tx.orderCode || tx.id.toUpperCase()}`,
+      `• Progres: Pesanan Anda saat ini ${statusText}.`,
+      `• ${paymentInfo}`,
+      ``,
+      `Terima kasih telah mempercayakan kesehatan mata Anda kepada kami. Silakan balas pesan ini jika ada pertanyaan ya Kak!`,
+    ].join('\n');
+  },
+
+  async copyToClipboard(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return true;
+    } catch (err) {
+      console.error('Clipboard error:', err);
+      return false;
+    }
+  },
+
+  showToast(message, type = 'success') {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+
+    const colors = {
+      success: 'bg-emerald-900 text-white border-emerald-700',
+      error: 'bg-rose-900 text-white border-rose-700',
+      info: 'bg-slate-900 text-white border-slate-700',
+      warning: 'bg-amber-800 text-white border-amber-600',
+    };
+
+    const toast = document.createElement('div');
+    toast.className = `toast-enter flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium max-w-sm ${colors[type] || colors.info}`;
+    toast.innerHTML = `<span>${this.escapeHtml(message)}</span>`;
+    container.appendChild(toast);
+
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(8px)';
+      toast.style.transition = 'all 0.2s ease';
+      setTimeout(() => toast.remove(), 220);
+    }, 3200);
+  },
+};
