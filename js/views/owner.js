@@ -840,7 +840,7 @@ window.OptikCloud.OwnerView = {
                 .map((u) => {
                   const isSelf = currentUser && currentUser.id === u.id;
                   return `
-                    <div class="anim-item bg-[#F2F3F5] rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div data-longpress-owner="${u.id}" class="anim-item bg-[#F2F3F5] hover:bg-[#E8F6EE]/60 rounded-2xl p-4 flex items-center justify-between gap-3 select-none cursor-pointer transition">
                       <div>
                         <div class="flex items-center gap-2 flex-wrap">
                           <span class="text-sm font-extrabold text-[#111315]">${Utils.escapeHtml(u.name)}</span>
@@ -849,18 +849,7 @@ window.OptikCloud.OwnerView = {
                         </div>
                         <div class="text-xs text-[#7A828E] mt-0.5">PIN: ${Utils.escapeHtml(u.pin)}</div>
                       </div>
-                      <div class="flex items-center gap-1.5">
-                        <button type="button" data-edit-owner="${u.id}" class="tactile-btn px-3.5 py-1.5 rounded-full bg-white text-[#256D49] hover:bg-[#E8F6EE] text-xs font-bold shadow-2xs">
-                          Ubah Akun
-                        </button>
-                        ${
-                          !isSelf && owners.length > 1
-                            ? `<button type="button" data-remove-owner="${u.id}" class="tactile-btn px-3 py-1.5 rounded-full bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-bold">
-                                Hapus
-                              </button>`
-                            : ''
-                        }
-                      </div>
+                      <span class="text-[10px] font-bold text-[#7A828E] shrink-0">Seluruh Cabang</span>
                     </div>
                   `;
                 })
@@ -873,7 +862,7 @@ window.OptikCloud.OwnerView = {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 class="text-base font-extrabold text-[#111315]">Manajemen Staf & Akses Cabang</h3>
-                <p class="text-xs text-[#7A828E]">Tambah, mutasi cabang, nonaktifkan, atau hapus staf.</p>
+                <p class="text-xs text-[#7A828E]">Tambah staf baru, atau tahan klik pada kartu untuk ubah/hapus.</p>
               </div>
               <button type="button" data-open-modal="add-staff" class="tactile-btn btn-indigo px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
@@ -884,8 +873,9 @@ window.OptikCloud.OwnerView = {
             <div class="space-y-2.5">
               ${staffs
                 .map((u) => {
+                  const br = Store.getBranchById(u.branchId);
                   return `
-                    <div class="anim-item bg-[#F2F3F5] rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${!u.isActive ? 'opacity-55' : ''}">
+                    <div data-longpress-staff="${u.id}" class="anim-item bg-[#F2F3F5] hover:bg-[#E8F6EE]/60 rounded-2xl p-4 flex items-center justify-between gap-3 select-none cursor-pointer transition ${!u.isActive ? 'opacity-55' : ''}">
                       <div>
                         <div class="flex items-center gap-2 flex-wrap">
                           <span class="text-sm font-extrabold text-[#111315]">${Utils.escapeHtml(u.name)}</span>
@@ -894,20 +884,9 @@ window.OptikCloud.OwnerView = {
                         </div>
                         <div class="text-xs text-[#7A828E] mt-0.5">PIN: ${Utils.escapeHtml(u.pin)}</div>
                       </div>
-
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        <select data-staff-branch="${u.id}" class="text-xs font-semibold rounded-full bg-white px-3 py-1.5 text-[#111315] focus:outline-none">
-                          ${state.branches
-                            .map((b) => `<option value="${b.id}" ${u.branchId === b.id ? 'selected' : ''}>${Utils.escapeHtml(b.code)} - ${Utils.escapeHtml(b.name.split('-')[0].trim())}</option>`)
-                            .join('')}
-                        </select>
-                        <button type="button" data-toggle-staff="${u.id}" class="tactile-btn px-3 py-1.5 rounded-full bg-white text-xs font-bold text-[#7A828E] hover:text-[#111315]">
-                          ${u.isActive ? 'Nonaktif' : 'Aktifkan'}
-                        </button>
-                        <button type="button" data-remove-staff="${u.id}" class="tactile-btn px-3 py-1.5 rounded-full bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-bold">
-                          Hapus
-                        </button>
-                      </div>
+                      <span class="text-[11px] font-extrabold px-3 py-1 rounded-full bg-white text-[#256D49] shrink-0">
+                        ${Utils.escapeHtml(br?.code || 'CBG')}
+                      </span>
                     </div>
                   `;
                 })
@@ -916,41 +895,66 @@ window.OptikCloud.OwnerView = {
           </div>
         </div>
 
-        <!-- Manajemen Cabang Baru -->
-        <div class="lg:col-span-5 anim-card soft-card p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-base font-extrabold text-[#111315]">Daftar Cabang (${state.branches.length})</h3>
-              <p class="text-xs text-[#7A828E]">Tambah cabang toko optik baru kapan saja.</p>
+        <!-- Kolom Kanan: Daftar Cabang & Kategori Biaya Terpisah -->
+        <div class="lg:col-span-5 space-y-5">
+          <!-- Kartu Daftar Cabang -->
+          <div class="anim-card soft-card p-5 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-extrabold text-[#111315]">Daftar Cabang (${state.branches.length})</h3>
+                <p class="text-xs text-[#7A828E]">Tahan klik pada kartu cabang untuk ubah atau hapus.</p>
+              </div>
+              <button type="button" data-open-modal="add-branch" class="tactile-btn px-4 py-2 rounded-full bg-[#111315] hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                Cabang Baru
+              </button>
             </div>
-            <button type="button" data-open-modal="add-branch" class="tactile-btn px-4 py-2 rounded-full bg-[#111315] hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-              Cabang Baru
-            </button>
+
+            <div class="space-y-2.5">
+              ${state.branches
+                .map(
+                  (b) => `
+                  <div data-longpress-branch="${b.id}" class="anim-item bg-[#F2F3F5] hover:bg-[#E8F6EE]/60 rounded-2xl p-4 space-y-1.5 select-none cursor-pointer transition">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-sm font-extrabold text-[#111315]">${Utils.escapeHtml(b.name)}</span>
+                      <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-white text-[#256D49] shrink-0">${Utils.escapeHtml(b.code)}</span>
+                    </div>
+                    <div class="text-xs text-[#7A828E]">${Utils.escapeHtml(b.address)}</div>
+                  </div>
+                `
+                )
+                .join('')}
+            </div>
           </div>
 
-          <div class="space-y-2.5">
-            ${state.branches
-              .map(
-                (b) => `
-                <div class="anim-item bg-[#F2F3F5] rounded-2xl p-3.5 space-y-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-sm font-extrabold text-[#111315]">${Utils.escapeHtml(b.name)}</span>
-                    <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-white text-[#256D49]">${Utils.escapeHtml(b.code)}</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-2 pt-1">
-                    <span class="text-xs text-[#7A828E]">${Utils.escapeHtml(b.address)}</span>
-                    <button type="button" data-edit-branch="${b.id}" class="tactile-btn px-3 py-1 rounded-full bg-white text-[#256D49] hover:bg-[#E8F6EE] text-[11px] font-bold shadow-2xs shrink-0">
-                      Ubah Cabang
-                    </button>
-                  </div>
+          <!-- Kartu Kategori Biaya Tersendiri -->
+          <div class="anim-card soft-card p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-extrabold text-[#111315]">Kategori Biaya (${(state.expenseCategories || []).length})</h3>
+                <p class="text-xs text-[#7A828E]">Tahan klik kategori untuk ubah atau hapus.</p>
+              </div>
+              <button type="button" data-open-modal="add-expense-category" class="tactile-btn btn-indigo px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                Kategori
+              </button>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              ${(state.expenseCategories || [])
+                .map(
+                  (c) => `
+                <div data-longpress-cat="${c.id}" class="anim-item px-3.5 py-2 rounded-full bg-[#F2F3F5] hover:bg-[#E8F6EE]/70 text-xs font-bold text-[#111315] select-none cursor-pointer transition">
+                  ${Utils.escapeHtml(c.name)}
                 </div>
               `
-              )
-              .join('')}
+                )
+                .join('')}
+            </div>
           </div>
 
-          <div class="pt-3 border-t border-slate-100">
+          <!-- Tombol Hapus Data Keuangan -->
+          <div class="anim-card soft-card p-4">
             <button type="button" id="btn-clear-all-financial" class="tactile-btn w-full py-3 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold flex items-center justify-center gap-2 transition">
               <i data-lucide="trash-2" class="w-4 h-4"></i>
               <span>Hapus Semua Transaksi, Pengeluaran & Selisih</span>
@@ -1258,28 +1262,6 @@ window.OptikCloud.OwnerView = {
       });
     });
 
-    document.querySelectorAll('[data-staff-branch]').forEach((sel) => {
-      sel.addEventListener('change', () => {
-        const res = Store.updateStaff(sel.dataset.staffBranch, { branchId: sel.value });
-        if (res.ok) {
-          Utils.showToast('Penugasan cabang staf diperbarui.');
-          App.render();
-        }
-      });
-    });
-
-    document.querySelectorAll('[data-toggle-staff]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = Store.getState().users.find((u) => u.id === btn.dataset.toggleStaff);
-        if (!target) return;
-        const res = Store.updateStaff(target.id, { isActive: !target.isActive });
-        if (res.ok) {
-          Utils.showToast(res.user.isActive ? 'Akun staf diaktifkan.' : 'Akun staf dinonaktifkan.', 'info');
-          App.render();
-        }
-      });
-    });
-
     const clearFinBtn = document.getElementById('btn-clear-all-financial');
     if (clearFinBtn) {
       clearFinBtn.addEventListener('click', () => {
@@ -1290,40 +1272,64 @@ window.OptikCloud.OwnerView = {
       });
     }
 
-    document.querySelectorAll('[data-edit-branch]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        App.openModal('edit-branch', { branchId: btn.dataset.editBranch });
-      });
-    });
+    // Helper long-press (500ms) seragam untuk Owner, Staf, dan Cabang
+    const bindLongPress = (selector, attrKey, onTrigger) => {
+      document.querySelectorAll(selector).forEach((el) => {
+        let pressTimer = null;
+        let startX = 0;
+        let startY = 0;
 
-    document.querySelectorAll('[data-edit-owner]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        App.openModal('edit-owner', { userId: btn.dataset.editOwner });
-      });
-    });
+        const cancelPress = () => {
+          if (pressTimer) {
+            clearTimeout(pressTimer);
+            pressTimer = null;
+          }
+          if (typeof window.gsap !== 'undefined') {
+            gsap.to(el, { scale: 1, duration: 0.22, ease: 'power3.out', clearProps: 'transform' });
+          }
+        };
 
-    document.querySelectorAll('[data-remove-owner]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = Store.getState().users.find((u) => u.id === btn.dataset.removeOwner);
-        if (!target) return;
-        App.openModal('confirm-delete', {
-          kind: 'owner',
-          id: target.id,
-          label: `Akun ${target.roleLabel} "${target.name}" (${target.email})`,
+        el.addEventListener('contextmenu', (e) => e.preventDefault());
+        el.addEventListener('pointerdown', (e) => {
+          if (e.button && e.button !== 0) return;
+          startX = e.clientX;
+          startY = e.clientY;
+          if (typeof window.gsap !== 'undefined') {
+            gsap.to(el, { scale: 0.97, duration: 0.42, ease: 'power2.out' });
+          }
+          pressTimer = setTimeout(() => {
+            pressTimer = null;
+            if (navigator.vibrate) navigator.vibrate(18);
+            if (typeof window.gsap !== 'undefined') {
+              gsap.to(el, { scale: 1, duration: 0.18, clearProps: 'transform' });
+            }
+            onTrigger(el.dataset[attrKey]);
+          }, 500);
         });
+        el.addEventListener('pointermove', (e) => {
+          if (!pressTimer) return;
+          if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) cancelPress();
+        });
+        el.addEventListener('pointerup', cancelPress);
+        el.addEventListener('pointercancel', cancelPress);
+        el.addEventListener('pointerleave', cancelPress);
       });
+    };
+
+    bindLongPress('[data-longpress-owner]', 'longpressOwner', (userId) => {
+      App.openModal('owner-actions', { userId });
     });
 
-    document.querySelectorAll('[data-remove-staff]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = Store.getState().users.find((u) => u.id === btn.dataset.removeStaff);
-        if (!target) return;
-        App.openModal('confirm-delete', {
-          kind: 'staff',
-          id: target.id,
-          label: `Akun staf "${target.name}" (${target.email})`,
-        });
-      });
+    bindLongPress('[data-longpress-staff]', 'longpressStaff', (userId) => {
+      App.openModal('staff-actions', { userId });
+    });
+
+    bindLongPress('[data-longpress-branch]', 'longpressBranch', (branchId) => {
+      App.openModal('branch-actions', { branchId });
+    });
+
+    bindLongPress('[data-longpress-cat]', 'longpressCat', (catId) => {
+      App.openModal('category-actions', { catId });
     });
   },
 };

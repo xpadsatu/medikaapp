@@ -2,6 +2,7 @@ window.OptikCloud = window.OptikCloud || {};
 
 window.OptikCloud.App = {
   modal: null, // { type, payload }
+  lastDockIndex: 0,
 
   init() {
     this.render();
@@ -16,6 +17,7 @@ window.OptikCloud.App = {
     if (!user) {
       root.innerHTML = LoginView.render();
       LoginView.bindEvents(() => this.render());
+      this.bindThemeToggleEvents();
       this.refreshIcons();
       Motion.animatePage();
       return;
@@ -38,6 +40,7 @@ window.OptikCloud.App = {
     `;
 
     this.bindHeaderEvents();
+    this.bindThemeToggleEvents();
     this.bindBottomNavEvents(user);
     if (user.role === 'owner_mitra') {
       OwnerView.bindEvents(user);
@@ -112,9 +115,9 @@ window.OptikCloud.App = {
               <i data-lucide="chevron-left" class="w-5 h-5"></i>
             </button>
             <h1 class="text-base sm:text-lg font-extrabold text-[#111315] tracking-tight">Pengaturan</h1>
-            <button type="button" id="btn-logout" title="Keluar" class="tactile-btn soft-pill w-10 h-10 flex items-center justify-center text-[#7A828E] hover:text-rose-600 transition">
-              <i data-lucide="log-out" class="w-4 h-4"></i>
-            </button>
+            <div class="flex items-center gap-2">
+              ${Utils.renderThemeToggleBtn(false)}
+            </div>
           </div>
         </header>
       `;
@@ -150,6 +153,7 @@ window.OptikCloud.App = {
 
           <!-- Right Floating Profile Capsule (matching reference top-right) -->
           <div class="soft-pill p-1.5 flex items-center gap-1.5 shrink-0">
+            ${!isOwner ? Utils.renderThemeToggleBtn('icon') : ''}
             ${
               isOwner
                 ? `<button type="button" id="btn-owner-settings" title="Pengaturan Staf & Cabang" class="tactile-btn w-9 h-9 rounded-full bg-[#E8F6EE] text-[#256D49] hover:bg-[#3E8E63] hover:text-white flex items-center justify-center transition">
@@ -199,25 +203,29 @@ window.OptikCloud.App = {
         ];
 
     const current = isOwner ? OwnerView.activeTab : BranchView.activeTab;
+    const activeIndex = Math.max(0, items.findIndex((it) => it.id === current));
 
     return `
       <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md">
-        <div class="bottom-dock rounded-full p-2 flex items-center justify-between gap-1">
+        <div id="glass-bottom-dock" data-active-index="${activeIndex}" class="bottom-dock relative rounded-full p-1.5 grid grid-cols-3 items-center select-none touch-none cursor-grab active:cursor-grabbing">
+          <!-- Sliding Liquid Glass Indicator -->
+          <div id="dock-glass-thumb" class="dock-glass-thumb" style="width: calc((100% - 12px) / 3);"></div>
+
           ${items
-            .map((item) => {
-              const active = current === item.id;
+            .map((item, idx) => {
+              const active = idx === activeIndex;
               return `
                 <button
                   type="button"
                   data-dock-nav="${item.id}"
-                  class="tactile-btn flex items-center justify-center gap-2 transition-all duration-200 ${
-                    active
-                      ? 'anim-nav-pill btn-indigo px-4 py-2.5 rounded-full text-xs font-bold flex-1'
-                      : 'w-11 h-11 rounded-full text-[#7A828E] hover:bg-[#F2F3F5] hover:text-[#111315]'
+                  data-dock-idx="${idx}"
+                  title="${item.label}"
+                  aria-label="${item.label}"
+                  class="relative z-10 flex items-center justify-center h-12 rounded-full transition-colors duration-200 ${
+                    active ? 'text-[#111315]' : 'text-[#7A828E] hover:text-[#111315]'
                   }"
                 >
-                  <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
-                  ${active ? `<span>${item.label}</span>` : ''}
+                  <i data-lucide="${item.icon}" class="w-5 h-5 shrink-0"></i>
                 </button>
               `;
             })
@@ -548,6 +556,181 @@ window.OptikCloud.App = {
           </div>
         </form>
       `;
+    } else if (type === 'add-expense-category') {
+      title = 'Tambah Kategori Biaya';
+      content = `
+        <form id="modal-add-cat-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Nama Kategori Biaya</label>
+            <input id="cat-add-name" type="text" required placeholder="Contoh: Internet / Air / Gaji" class="w-full rounded-2xl bg-[#F2F3F5] px-4 py-3 text-sm font-bold text-[#111315]" />
+          </div>
+          <div class="flex justify-end gap-2 pt-1">
+            <button type="button" data-close-modal class="tactile-btn px-5 py-2.5 rounded-full bg-[#F2F3F5] text-sm font-bold text-[#7A828E]">Batal</button>
+            <button type="submit" class="tactile-btn btn-indigo px-6 py-2.5 rounded-full text-sm font-bold">Simpan Kategori</button>
+          </div>
+        </form>
+      `;
+    } else if (type === 'edit-expense-category') {
+      const target = (Store.getState().expenseCategories || []).find((c) => c.id === payload.catId);
+      title = 'Ubah Kategori Biaya';
+      content = `
+        <form id="modal-edit-cat-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Nama Kategori Biaya</label>
+            <input id="cat-edit-name" type="text" required value="${Utils.escapeHtml(target?.name || '')}" class="w-full rounded-2xl bg-[#F2F3F5] px-4 py-3 text-sm font-bold text-[#111315]" />
+          </div>
+          <div class="flex justify-end gap-2 pt-1">
+            <button type="button" data-close-modal class="tactile-btn px-5 py-2.5 rounded-full bg-[#F2F3F5] text-sm font-bold text-[#7A828E]">Batal</button>
+            <button type="submit" class="tactile-btn btn-indigo px-6 py-2.5 rounded-full text-sm font-bold">Simpan Perubahan</button>
+          </div>
+        </form>
+      `;
+    } else if (type === 'category-actions') {
+      const target = (Store.getState().expenseCategories || []).find((c) => c.id === payload.catId);
+      const canDelete = (Store.getState().expenseCategories || []).length > 1;
+      title = 'Aksi Kategori Biaya';
+      content = `
+        <div class="space-y-4">
+          <div class="bg-[#F2F3F5] rounded-2xl p-4 text-sm font-extrabold text-[#111315]">
+            ${Utils.escapeHtml(target?.name || '')}
+          </div>
+          <div class="space-y-2.5">
+            <button type="button" id="btn-action-edit-cat" class="tactile-btn btn-indigo w-full py-3.5 rounded-full text-sm font-bold flex items-center justify-center gap-2">
+              <i data-lucide="pencil" class="w-4 h-4"></i>
+              <span>Ubah Kategori</span>
+            </button>
+            ${
+              canDelete
+                ? `<button type="button" id="btn-action-del-cat" class="tactile-btn w-full py-3.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-bold flex items-center justify-center gap-2 transition">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <span>Hapus Kategori</span>
+                  </button>`
+                : ''
+            }
+            <button type="button" data-close-modal class="tactile-btn w-full py-3 rounded-full bg-[#F2F3F5] text-[#7A828E] text-sm font-bold">Batal</button>
+          </div>
+        </div>
+      `;
+    } else if (type === 'owner-actions') {
+      const target = Store.getState().users.find((u) => u.id === payload.userId);
+      const owners = Store.getState().users.filter((u) => u.role === 'owner_mitra');
+      const isSelf = user && user.id === target?.id;
+      title = 'Aksi Akun Owner';
+      content = `
+        <div class="space-y-4">
+          <div class="bg-[#F2F3F5] rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-sm font-extrabold text-[#111315]">${Utils.escapeHtml(target?.name)}</div>
+              <div class="text-xs text-[#7A828E] mt-0.5">${Utils.escapeHtml(target?.roleLabel)} • PIN: ${Utils.escapeHtml(target?.pin)}</div>
+            </div>
+          </div>
+          <div class="space-y-2.5">
+            <button type="button" id="btn-action-edit-owner" class="tactile-btn btn-indigo w-full py-3.5 rounded-full text-sm font-bold flex items-center justify-center gap-2">
+              <i data-lucide="pencil" class="w-4 h-4"></i>
+              <span>Ubah Akun Owner</span>
+            </button>
+            ${
+              !isSelf && owners.length > 1
+                ? `<button type="button" id="btn-action-del-owner" class="tactile-btn w-full py-3.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-bold flex items-center justify-center gap-2 transition">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <span>Hapus Akun Owner</span>
+                  </button>`
+                : ''
+            }
+            <button type="button" data-close-modal class="tactile-btn w-full py-3 rounded-full bg-[#F2F3F5] text-[#7A828E] text-sm font-bold">Batal</button>
+          </div>
+        </div>
+      `;
+    } else if (type === 'staff-actions') {
+      const target = Store.getState().users.find((u) => u.id === payload.userId);
+      const br = Store.getBranchById(target?.branchId);
+      title = 'Aksi Akun Staf';
+      content = `
+        <div class="space-y-4">
+          <div class="bg-[#F2F3F5] rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-sm font-extrabold text-[#111315]">${Utils.escapeHtml(target?.name)}</div>
+              <div class="text-xs text-[#7A828E] mt-0.5">${Utils.escapeHtml(br?.name || 'Cabang')} • PIN: ${Utils.escapeHtml(target?.pin)}</div>
+            </div>
+            <span class="text-[10px] font-bold px-2.5 py-1 rounded-full ${target?.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+              ${target?.isActive ? 'Aktif' : 'Nonaktif'}
+            </span>
+          </div>
+          <div class="space-y-2.5">
+            <button type="button" id="btn-action-edit-staff" class="tactile-btn btn-indigo w-full py-3.5 rounded-full text-sm font-bold flex items-center justify-center gap-2">
+              <i data-lucide="pencil" class="w-4 h-4"></i>
+              <span>Ubah Staf / Pindah Cabang</span>
+            </button>
+            <button type="button" id="btn-action-toggle-staff" class="tactile-btn w-full py-3.5 rounded-full bg-white/70 hover:bg-white text-[#111315] text-sm font-bold flex items-center justify-center gap-2 transition">
+              <i data-lucide="power" class="w-4 h-4"></i>
+              <span>${target?.isActive ? 'Nonaktifkan Akun' : 'Aktifkan Akun'}</span>
+            </button>
+            <button type="button" id="btn-action-del-staff" class="tactile-btn w-full py-3.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-bold flex items-center justify-center gap-2 transition">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+              <span>Hapus Staf</span>
+            </button>
+            <button type="button" data-close-modal class="tactile-btn w-full py-3 rounded-full bg-[#F2F3F5] text-[#7A828E] text-sm font-bold">Batal</button>
+          </div>
+        </div>
+      `;
+    } else if (type === 'edit-staff') {
+      const target = Store.getState().users.find((u) => u.id === payload.userId);
+      const branches = Store.getState().branches.filter((b) => b.isActive);
+      title = `Ubah Staf — ${Utils.escapeHtml(target?.name || '')}`;
+      content = `
+        <form id="modal-edit-staff-form" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Nama Pengguna</label>
+            <input id="staff-edit-name" type="text" required value="${Utils.escapeHtml(target?.name || '')}" class="w-full rounded-2xl bg-[#F2F3F5] px-4 py-3 text-sm text-[#111315]" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">PIN (6 Digit)</label>
+              <input id="staff-edit-pin" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required value="${Utils.escapeHtml(target?.pin || '')}" class="w-full rounded-2xl bg-[#F2F3F5] px-4 py-3 text-sm font-extrabold text-[#111315]" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Cabang Tugas</label>
+              <select id="staff-edit-branch" class="w-full rounded-2xl bg-[#F2F3F5] px-3.5 py-3 text-sm font-semibold text-[#111315]">
+                ${branches.map((b) => `<option value="${b.id}" ${target?.branchId === b.id ? 'selected' : ''}>${Utils.escapeHtml(b.code)} - ${Utils.escapeHtml(b.name.split('-')[0].trim())}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" data-close-modal class="tactile-btn px-5 py-2.5 rounded-full bg-[#F2F3F5] text-sm font-bold text-[#7A828E]">Batal</button>
+            <button type="submit" class="tactile-btn btn-indigo px-6 py-2.5 rounded-full text-sm font-bold">Simpan Perubahan</button>
+          </div>
+        </form>
+      `;
+    } else if (type === 'branch-actions') {
+      const target = Store.getBranchById(payload.branchId);
+      const canDelete = Store.getState().branches.length > 1;
+      title = 'Aksi Cabang';
+      content = `
+        <div class="space-y-4">
+          <div class="bg-[#F2F3F5] rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-sm font-extrabold text-[#111315]">${Utils.escapeHtml(target?.name)}</div>
+              <div class="text-xs text-[#7A828E] mt-0.5">${Utils.escapeHtml(target?.address)}</div>
+            </div>
+            <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-white text-[#256D49]">${Utils.escapeHtml(target?.code)}</span>
+          </div>
+          <div class="space-y-2.5">
+            <button type="button" id="btn-action-edit-branch" class="tactile-btn btn-indigo w-full py-3.5 rounded-full text-sm font-bold flex items-center justify-center gap-2">
+              <i data-lucide="pencil" class="w-4 h-4"></i>
+              <span>Ubah Cabang</span>
+            </button>
+            ${
+              canDelete
+                ? `<button type="button" id="btn-action-del-branch" class="tactile-btn w-full py-3.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-bold flex items-center justify-center gap-2 transition">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <span>Hapus Cabang</span>
+                  </button>`
+                : ''
+            }
+            <button type="button" data-close-modal class="tactile-btn w-full py-3 rounded-full bg-[#F2F3F5] text-[#7A828E] text-sm font-bold">Batal</button>
+          </div>
+        </div>
+      `;
     } else if (type === 'tx-actions') {
       const tx = Store.getState().transactions.find((t) => t.id === payload.txId);
       const isExpense = tx?.type === 'EXPENSE';
@@ -595,14 +778,15 @@ window.OptikCloud.App = {
       title = `Ubah ${isExpense ? 'Pengeluaran' : 'Pemasukan'} — ${Utils.escapeHtml(branch?.code || '')}`;
 
       if (isExpense) {
-        const isKnownCat = Constants.EXPENSE_CATEGORIES.includes(tx.category) && tx.category !== 'Custom';
+        const expCats = Store.getExpenseCategories();
+        const isKnownCat = expCats.includes(tx.category) && tx.category !== 'Custom';
         content = `
           <form id="modal-edit-tx-form" class="space-y-4">
             <div>
               <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Kategori Biaya</label>
               <select id="edit-tx-category" class="w-full rounded-2xl bg-[#F2F3F5] px-3.5 py-3 text-sm font-semibold text-[#111315]">
-                ${Constants.EXPENSE_CATEGORIES.map(
-                  (c) => `<option value="${c}" ${(isKnownCat ? tx.category === c : c === 'Custom') ? 'selected' : ''}>${c}</option>`
+                ${expCats.map(
+                  (c) => `<option value="${Utils.escapeHtml(c)}" ${(isKnownCat ? tx.category === c : c === 'Custom') ? 'selected' : ''}>${Utils.escapeHtml(c)}</option>`
                 ).join('')}
               </select>
             </div>
@@ -756,6 +940,31 @@ window.OptikCloud.App = {
     `;
   },
 
+  bindThemeToggleEvents() {
+    const { Utils, Motion } = window.OptikCloud;
+    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = Utils.toggleTheme();
+        const icon = next === 'dark' ? 'sun' : 'moon';
+        const label = next === 'dark' ? 'Terang' : 'Gelap';
+        document.querySelectorAll('[data-theme-toggle]').forEach((el) => {
+          el.title = `Ganti ke Mode ${label}`;
+          const span = el.querySelector('span');
+          if (span) span.textContent = label;
+          const svg = el.querySelector('svg, i');
+          if (svg) {
+            const newIcon = document.createElement('i');
+            newIcon.setAttribute('data-lucide', icon);
+            newIcon.className = 'w-4 h-4';
+            svg.replaceWith(newIcon);
+          }
+          Motion.pulseElement(el);
+        });
+        this.refreshIcons();
+      });
+    });
+  },
+
   bindHeaderEvents() {
     const logoutBtn = document.getElementById('btn-logout');
     if (logoutBtn) {
@@ -795,17 +1004,120 @@ window.OptikCloud.App = {
   bindBottomNavEvents(user) {
     const { BranchView, OwnerView } = window.OptikCloud;
     const isOwner = user.role === 'owner_mitra';
-    document.querySelectorAll('[data-dock-nav]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = btn.dataset.dockNav;
-        if (isOwner) {
-          OwnerView.activeTab = target;
-        } else {
-          BranchView.activeTab = target;
-        }
-        this.render();
+    const dock = document.getElementById('glass-bottom-dock');
+    const thumb = document.getElementById('dock-glass-thumb');
+    if (!dock || !thumb) return;
+
+    const buttons = Array.from(dock.querySelectorAll('[data-dock-nav]'));
+    const count = buttons.length;
+    if (count === 0) return;
+
+    const activeIdx = Number(dock.dataset.activeIndex) || 0;
+    const getSlotWidth = () => (dock.clientWidth - 12) / count;
+
+    // Animate thumb smoothly from lastDockIndex to current activeIdx
+    const slotW = getSlotWidth();
+    const fromX = Math.min(count - 1, Math.max(0, this.lastDockIndex)) * slotW;
+    const toX = activeIdx * slotW;
+    this.lastDockIndex = activeIdx;
+
+    if (typeof window.gsap !== 'undefined') {
+      if (Math.abs(fromX - toX) > 1) {
+        gsap.fromTo(thumb, { x: fromX }, { x: toX, duration: 0.38, ease: 'expo.out' });
+      } else {
+        gsap.set(thumb, { x: toX });
+      }
+    } else {
+      thumb.style.transform = `translateX(${toX}px)`;
+    }
+
+    const highlightBtn = (idx) => {
+      buttons.forEach((b, i) => {
+        b.classList.toggle('text-[#111315]', i === idx);
+        b.classList.toggle('text-[#7A828E]', i !== idx);
       });
+    };
+
+    const switchToIndex = (idx) => {
+      const clamped = Math.max(0, Math.min(count - 1, idx));
+      const targetTab = buttons[clamped]?.dataset.dockNav;
+      if (!targetTab) return;
+      const currentTab = isOwner ? OwnerView.activeTab : BranchView.activeTab;
+      if (targetTab === currentTab) {
+        // Snap thumb smoothly back to current slot
+        if (typeof window.gsap !== 'undefined') {
+          gsap.to(thumb, { x: clamped * getSlotWidth(), scale: 1, duration: 0.3, ease: 'back.out(1.6)' });
+        }
+        return;
+      }
+      if (isOwner) OwnerView.activeTab = targetTab;
+      else BranchView.activeTab = targetTab;
+      this.render();
+    };
+
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let currentX = toX;
+
+    dock.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      dragging = true;
+      moved = false;
+      startX = e.clientX;
+      dock.setPointerCapture?.(e.pointerId);
+
+      const rect = dock.getBoundingClientRect();
+      const sw = getSlotWidth();
+      // Immediately align thumb under pointer if user starts dragging
+      currentX = Math.max(0, Math.min((count - 1) * sw, e.clientX - rect.left - 6 - sw / 2));
+
+      if (typeof window.gsap !== 'undefined') {
+        gsap.to(thumb, { scale: 1.04, duration: 0.16, ease: 'power2.out' });
+      }
     });
+
+    dock.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      if (Math.abs(e.clientX - startX) > 6) moved = true;
+      if (!moved) return;
+
+      const rect = dock.getBoundingClientRect();
+      const sw = getSlotWidth();
+      currentX = Math.max(0, Math.min((count - 1) * sw, e.clientX - rect.left - 6 - sw / 2));
+      if (typeof window.gsap !== 'undefined') {
+        gsap.to(thumb, { x: currentX, duration: 0.08, ease: 'power1.out', overwrite: 'auto' });
+      } else {
+        thumb.style.transform = `translateX(${currentX}px)`;
+      }
+      const hoverIdx = Math.round(currentX / sw);
+      highlightBtn(hoverIdx);
+    });
+
+    const endDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      try {
+        dock.releasePointerCapture?.(e.pointerId);
+      } catch (err) {}
+
+      const rect = dock.getBoundingClientRect();
+      const sw = getSlotWidth();
+      if (moved) {
+        const snapIdx = Math.max(0, Math.min(count - 1, Math.round(currentX / sw)));
+        this.lastDockIndex = activeIdx;
+        if (navigator.vibrate) navigator.vibrate(10);
+        switchToIndex(snapIdx);
+      } else {
+        const relX = e.clientX - rect.left - 6;
+        const tappedIdx = Math.max(0, Math.min(count - 1, Math.floor(relX / sw)));
+        this.lastDockIndex = activeIdx;
+        switchToIndex(tappedIdx);
+      }
+    };
+
+    dock.addEventListener('pointerup', endDrag);
+    dock.addEventListener('pointercancel', endDrag);
   },
 
   bindGlobalModalTriggers() {
@@ -1084,6 +1396,22 @@ window.OptikCloud.App = {
           } else {
             Utils.showToast(res.error, 'error');
           }
+        } else if (this.modal.payload.kind === 'branch') {
+          const res = Store.removeBranch(this.modal.payload.id);
+          if (res.ok) {
+            Utils.showToast('Cabang berhasil dihapus.', 'info');
+            this.closeModal();
+          } else {
+            Utils.showToast(res.error, 'error');
+          }
+        } else if (this.modal.payload.kind === 'category') {
+          const res = Store.removeExpenseCategory(this.modal.payload.id);
+          if (res.ok) {
+            Utils.showToast('Kategori biaya berhasil dihapus.', 'info');
+            this.closeModal();
+          } else {
+            Utils.showToast(res.error, 'error');
+          }
         } else if (this.modal.payload.kind === 'clear-financial') {
           const res = Store.clearAllFinancialData();
           if (res.ok) {
@@ -1093,6 +1421,134 @@ window.OptikCloud.App = {
             Utils.showToast(res.error, 'error');
           }
         }
+      });
+    }
+
+    // Expense Category forms & actions
+    const addCatForm = document.getElementById('modal-add-cat-form');
+    if (addCatForm) {
+      addCatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const res = Store.addExpenseCategory(document.getElementById('cat-add-name').value);
+        if (res.ok) {
+          Utils.showToast(`Kategori "${res.category.name}" ditambahkan.`);
+          this.closeModal();
+        } else {
+          Utils.showToast(res.error, 'error');
+        }
+      });
+    }
+
+    const editCatForm = document.getElementById('modal-edit-cat-form');
+    if (editCatForm) {
+      editCatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const res = Store.updateExpenseCategory(this.modal.payload.catId, document.getElementById('cat-edit-name').value);
+        if (res.ok) {
+          Utils.showToast(`Kategori diperbarui menjadi "${res.category.name}".`);
+          this.closeModal();
+        } else {
+          Utils.showToast(res.error, 'error');
+        }
+      });
+    }
+
+    const actEditCat = document.getElementById('btn-action-edit-cat');
+    if (actEditCat) {
+      actEditCat.addEventListener('click', () => this.openModal('edit-expense-category', { catId: this.modal.payload.catId }));
+    }
+    const actDelCat = document.getElementById('btn-action-del-cat');
+    if (actDelCat) {
+      actDelCat.addEventListener('click', () => {
+        const target = (Store.getState().expenseCategories || []).find((c) => c.id === this.modal.payload.catId);
+        if (!target) return;
+        this.openModal('confirm-delete', {
+          kind: 'category',
+          id: target.id,
+          label: `Kategori biaya "${target.name}"`,
+        });
+      });
+    }
+
+    // Action sheets for Owner, Staff, and Branch long-press
+    const actEditOwner = document.getElementById('btn-action-edit-owner');
+    if (actEditOwner) {
+      actEditOwner.addEventListener('click', () => this.openModal('edit-owner', { userId: this.modal.payload.userId }));
+    }
+    const actDelOwner = document.getElementById('btn-action-del-owner');
+    if (actDelOwner) {
+      actDelOwner.addEventListener('click', () => {
+        const target = Store.getState().users.find((u) => u.id === this.modal.payload.userId);
+        if (!target) return;
+        this.openModal('confirm-delete', {
+          kind: 'owner',
+          id: target.id,
+          label: `Akun ${target.roleLabel} "${target.name}"`,
+        });
+      });
+    }
+
+    const actEditStaff = document.getElementById('btn-action-edit-staff');
+    if (actEditStaff) {
+      actEditStaff.addEventListener('click', () => this.openModal('edit-staff', { userId: this.modal.payload.userId }));
+    }
+    const actToggleStaff = document.getElementById('btn-action-toggle-staff');
+    if (actToggleStaff) {
+      actToggleStaff.addEventListener('click', () => {
+        const target = Store.getState().users.find((u) => u.id === this.modal.payload.userId);
+        if (!target) return;
+        const res = Store.updateStaff(target.id, { isActive: !target.isActive });
+        if (res.ok) {
+          Utils.showToast(res.user.isActive ? 'Akun staf diaktifkan.' : 'Akun staf dinonaktifkan.', 'info');
+          this.closeModal();
+        }
+      });
+    }
+    const actDelStaff = document.getElementById('btn-action-del-staff');
+    if (actDelStaff) {
+      actDelStaff.addEventListener('click', () => {
+        const target = Store.getState().users.find((u) => u.id === this.modal.payload.userId);
+        if (!target) return;
+        this.openModal('confirm-delete', {
+          kind: 'staff',
+          id: target.id,
+          label: `Akun staf "${target.name}"`,
+        });
+      });
+    }
+
+    const editStaffForm = document.getElementById('modal-edit-staff-form');
+    if (editStaffForm) {
+      editStaffForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const res = Store.updateStaff(this.modal.payload.userId, {
+          name: document.getElementById('staff-edit-name').value,
+          pin: document.getElementById('staff-edit-pin').value,
+          branchId: document.getElementById('staff-edit-branch').value,
+        });
+        if (res.ok) {
+          Utils.showToast(`Akun staf ${res.user.name} diperbarui.`);
+          this.closeModal();
+        } else {
+          Utils.showToast(res.error, 'error');
+        }
+      });
+    }
+
+    const actEditBranch = document.getElementById('btn-action-edit-branch');
+    if (actEditBranch) {
+      actEditBranch.addEventListener('click', () => this.openModal('edit-branch', { branchId: this.modal.payload.branchId }));
+    }
+    const actDelBranch = document.getElementById('btn-action-del-branch');
+    if (actDelBranch) {
+      actDelBranch.addEventListener('click', () => {
+        const target = Store.getBranchById(this.modal.payload.branchId);
+        if (!target) return;
+        this.openModal('confirm-delete', {
+          kind: 'branch',
+          id: target.id,
+          label: `Cabang "${target.name}" (${target.code})`,
+        });
       });
     }
 

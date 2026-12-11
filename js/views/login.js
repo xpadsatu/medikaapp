@@ -45,7 +45,6 @@ window.OptikCloud.LoginView = {
               <div>
                 <div class="flex items-center justify-between mb-1.5 px-1">
                   <label class="block text-xs font-bold text-[#7A828E]">PIN Keamanan (6 Digit)</label>
-                  <button type="button" id="btn-clear-pin" class="text-xs font-semibold text-[#256D49] hover:underline">Hapus PIN</button>
                 </div>
 
                 <input
@@ -107,11 +106,57 @@ window.OptikCloud.LoginView = {
     const cardEl = document.getElementById('login-card');
 
     this.pinValue = '';
+    let isSubmitting = false;
+
+    const attemptLogin = (autoClearOnFail = false) => {
+      if (isSubmitting) return;
+      if (!nameEl.value) {
+        if (!autoClearOnFail) {
+          if (errorEl) {
+            errorEl.textContent = 'Pilih nama pengguna terlebih dahulu.';
+            errorEl.classList.remove('hidden');
+          }
+          Motion.shakeElement(cardEl);
+        }
+        return;
+      }
+      if (this.pinValue.length !== 6) return;
+
+      isSubmitting = true;
+      const res = Store.login(nameEl.value, this.pinValue);
+      if (res.ok) {
+        Utils.showToast(`Halo, ${res.user.name}!`);
+        onLoginSuccess(res.user);
+      } else {
+        isSubmitting = false;
+        if (errorEl) {
+          errorEl.textContent = res.error;
+          errorEl.classList.remove('hidden');
+        }
+        Motion.shakeElement(cardEl);
+        if (autoClearOnFail) {
+          setTimeout(() => syncPin(''), 260);
+        }
+      }
+    };
 
     const syncPin = (val) => {
       this.pinValue = val.replace(/\D/g, '').slice(0, 6);
       if (pinEl) pinEl.value = this.pinValue;
+      if (errorEl && this.pinValue.length > 0) errorEl.classList.add('hidden');
+      if (this.pinValue.length === 6 && nameEl && nameEl.value) {
+        setTimeout(() => attemptLogin(true), 80);
+      }
     };
+
+    if (nameEl) {
+      nameEl.addEventListener('change', () => {
+        if (errorEl) errorEl.classList.add('hidden');
+        if (nameEl.value && this.pinValue.length === 6) {
+          setTimeout(() => attemptLogin(true), 80);
+        }
+      });
+    }
 
     if (pinEl) {
       pinEl.addEventListener('input', (e) => {
@@ -135,29 +180,10 @@ window.OptikCloud.LoginView = {
       });
     });
 
-    const clearBtn = document.getElementById('btn-clear-pin');
-    if (clearBtn) clearBtn.addEventListener('click', () => syncPin(''));
-
     if (form) {
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        if (!nameEl.value) {
-          if (errorEl) {
-            errorEl.textContent = 'Pilih nama pengguna terlebih dahulu.';
-            errorEl.classList.remove('hidden');
-          }
-          Motion.shakeElement(cardEl);
-          return;
-        }
-        const res = Store.login(nameEl.value, pinEl.value);
-        if (res.ok) {
-          Utils.showToast(`Halo, ${res.user.name}!`);
-          onLoginSuccess(res.user);
-        } else if (errorEl) {
-          errorEl.textContent = res.error;
-          errorEl.classList.remove('hidden');
-          Motion.shakeElement(cardEl);
-        }
+        attemptLogin(false);
       });
     }
   },

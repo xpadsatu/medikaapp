@@ -11,8 +11,8 @@ window.OptikCloud = window.OptikCloud || {};
     measurementId: 'G-2Z2KLNYJML',
   };
 
-  const COLLECTIONS = ['branches', 'users', 'shifts', 'transactions', 'auditLogs'];
-  const SEED_IF_EMPTY = new Set(['branches', 'users']);
+  const COLLECTIONS = ['branches', 'users', 'shifts', 'transactions', 'auditLogs', 'expenseCategories'];
+  const SEED_IF_EMPTY = new Set(['branches', 'users', 'expenseCategories']);
 
   let db = null;
   let storeRef = null;
@@ -26,6 +26,7 @@ window.OptikCloud = window.OptikCloud || {};
     shifts: {},
     transactions: {},
     auditLogs: {},
+    expenseCategories: {},
   };
 
   const seededOnce = {};

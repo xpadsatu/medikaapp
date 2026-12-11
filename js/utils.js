@@ -1,6 +1,53 @@
 window.OptikCloud = window.OptikCloud || {};
 
 window.OptikCloud.Utils = {
+  getTheme() {
+    try {
+      const attr = document.documentElement.getAttribute('data-theme');
+      if (attr === 'dark' || attr === 'light') return attr;
+      const saved = localStorage.getItem('optikcloud_theme');
+      return saved === 'dark' ? 'dark' : 'light';
+    } catch (e) {
+      return 'light';
+    }
+  },
+
+  toggleTheme() {
+    const next = this.getTheme() === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try {
+      localStorage.setItem('optikcloud_theme', next);
+    } catch (e) {}
+    return next;
+  },
+
+  renderThemeToggleBtn(mode = false) {
+    const isDark = this.getTheme() === 'dark';
+    const icon = isDark ? 'sun' : 'moon';
+    const label = isDark ? 'Terang' : 'Gelap';
+    if (mode === 'icon') {
+      return `
+        <button type="button" data-theme-toggle title="Ganti ke Mode ${label}" aria-label="Ganti ke Mode ${label}" class="tactile-btn w-9 h-9 rounded-full bg-[#F2F3F5] hover:bg-[#E8F6EE] text-[#111315] flex items-center justify-center transition">
+          <i data-lucide="${icon}" class="w-4 h-4"></i>
+        </button>
+      `;
+    }
+    if (mode) {
+      return `
+        <button type="button" data-theme-toggle title="Ganti ke Mode ${label}" class="tactile-btn h-9 px-3 rounded-full bg-[#F2F3F5] hover:bg-[#E8F6EE] text-[#111315] text-xs font-bold flex items-center gap-1.5 transition">
+          <i data-lucide="${icon}" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">${label}</span>
+        </button>
+      `;
+    }
+    return `
+      <button type="button" data-theme-toggle title="Ganti ke Mode ${label}" class="tactile-btn soft-pill h-10 px-3.5 text-[#111315] text-xs font-bold flex items-center gap-1.5 transition">
+        <i data-lucide="${icon}" class="w-4 h-4"></i>
+        <span>${label}</span>
+      </button>
+    `;
+  },
+
   formatRupiah(amount) {
     const num = Number(amount) || 0;
     const prefix = num < 0 ? '-Rp ' : 'Rp ';

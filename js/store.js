@@ -30,6 +30,9 @@ window.OptikCloud = window.OptikCloud || {};
               localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
             } catch (e) {}
           }
+          if (!Array.isArray(parsed.expenseCategories) || parsed.expenseCategories.length === 0) {
+            parsed.expenseCategories = SeedData().expenseCategories;
+          }
           return parsed;
         }
       }
@@ -905,13 +908,20 @@ window.OptikCloud = window.OptikCloud || {};
       return { ok: true, user: newStaff };
     },
 
-    updateStaff(userId, { branchId, pin, isActive }) {
+    updateStaff(userId, { name, branchId, pin, isActive }) {
       const current = this.getCurrentUser();
       if (!current || current.role !== 'owner_mitra') {
         return { ok: false, error: 'Akses ditolak.' };
       }
       const target = state.users.find((u) => u.id === userId);
       if (!target) return { ok: false, error: 'Pengguna tidak ditemukan.' };
+      if (name && String(name).trim()) {
+        const cleanName = String(name).trim();
+        if (state.users.some((u) => u.id !== userId && u.name.trim().toLowerCase() === cleanName.toLowerCase())) {
+          return { ok: false, error: 'Nama sudah digunakan oleh akun lain.' };
+        }
+        target.name = cleanName;
+      }
       if (branchId !== undefined && target.role === 'staf_cabang') target.branchId = branchId;
       if (pin && /^\d{6}$/.test(String(pin))) target.pin = String(pin);
       if (typeof isActive === 'boolean') target.isActive = isActive;
@@ -972,6 +982,93 @@ window.OptikCloud = window.OptikCloud || {};
       target.expenseApprovalLimit = limit;
       saveState();
       return { ok: true, branch: target };
+    },
+
+    removeBranch(branchId) {
+      const current = this.getCurrentUser();
+      if (!current || current.role !== 'owner_mitra') {
+        return { ok: false, error: 'Akses ditolak.' };
+      }
+      if (state.branches.length <= 1) {
+        return { ok: false, error: 'Minimal harus tersisa 1 cabang aktif.' };
+      }
+      const target = state.branches.find((b) => b.id === branchId);
+      if (!target) return { ok: false, error: 'Cabang tidak ditemukan.' };
+
+      state.branches = state.branches.filter((b) => b.id !== branchId);
+      const fallbackBranchId = state.branches[0]?.id || null;
+
+      // Pindahkan staf cabang yang terhapus ke cabang pertama yang tersisa agar tidak yatim
+      state.users.forEach((u) => {
+        if (u.role === 'staf_cabang' && u.branchId === branchId) {
+          u.branchId = fallbackBranchId;
+        }
+      });
+
+      if (state.ownerBranchFilter === branchId) {
+        state.ownerBranchFilter = 'ALL';
+      }
+
+      saveState();
+      return { ok: true };
+    },
+
+    // Manajemen Kategori Biaya (Dinamis oleh Owner)
+    getExpenseCategories() {
+      const list = (state.expenseCategories || []).map((c) => c.name).filter(Boolean);
+      if (!list.includes('Custom')) list.push('Custom');
+      return list;
+    },
+
+    addExpenseCategory(name) {
+      const current = this.getCurrentUser();
+      if (!current || current.role !== 'owner_mitra') {
+        return { ok: false, error: 'Hanya Owner yang dapat menambah kategori biaya.' };
+      }
+      const clean = String(name || '').trim();
+      if (!clean || clean.toLowerCase() === 'custom') {
+        return { ok: false, error: 'Nama kategori biaya wajib diisi.' };
+      }
+      if (!Array.isArray(state.expenseCategories)) state.expenseCategories = [];
+      if (state.expenseCategories.some((c) => c.name.toLowerCase() === clean.toLowerCase())) {
+        return { ok: false, error: 'Kategori biaya tersebut sudah ada.' };
+      }
+      const item = { id: Utils.generateId('cat'), name: clean };
+      state.expenseCategories.push(item);
+      saveState();
+      return { ok: true, category: item };
+    },
+
+    updateExpenseCategory(catId, name) {
+      const current = this.getCurrentUser();
+      if (!current || current.role !== 'owner_mitra') {
+        return { ok: false, error: 'Akses ditolak.' };
+      }
+      const clean = String(name || '').trim();
+      if (!clean || clean.toLowerCase() === 'custom') {
+        return { ok: false, error: 'Nama kategori tidak valid.' };
+      }
+      const target = (state.expenseCategories || []).find((c) => c.id === catId);
+      if (!target) return { ok: false, error: 'Kategori tidak ditemukan.' };
+      if (state.expenseCategories.some((c) => c.id !== catId && c.name.toLowerCase() === clean.toLowerCase())) {
+        return { ok: false, error: 'Nama kategori sudah ada.' };
+      }
+      target.name = clean;
+      saveState();
+      return { ok: true, category: target };
+    },
+
+    removeExpenseCategory(catId) {
+      const current = this.getCurrentUser();
+      if (!current || current.role !== 'owner_mitra') {
+        return { ok: false, error: 'Akses ditolak.' };
+      }
+      if (!Array.isArray(state.expenseCategories) || state.expenseCategories.length <= 1) {
+        return { ok: false, error: 'Minimal harus tersisa 1 kategori biaya.' };
+      }
+      state.expenseCategories = state.expenseCategories.filter((c) => c.id !== catId);
+      saveState();
+      return { ok: true };
     },
   };
 

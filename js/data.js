@@ -110,5 +110,11 @@ window.OptikCloud.SeedData = function () {
     shifts: [],
     transactions: [],
     auditLogs: [],
+    expenseCategories: [
+      { id: 'cat-setor', name: 'Setor Tunai' },
+      { id: 'cat-bayar', name: 'Pembayaran' },
+      { id: 'cat-listrik', name: 'Listrik' },
+      { id: 'cat-sampah', name: 'Sampah' },
+    ],
   };
 };

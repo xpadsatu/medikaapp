@@ -416,7 +416,7 @@ window.OptikCloud.BranchView = {
             <div>
               <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Kategori Biaya</label>
               <select id="exp-category" class="w-full rounded-2xl bg-[#F2F3F5] px-3.5 py-3 text-sm font-semibold text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40">
-                ${Constants.EXPENSE_CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join('')}
+                ${window.OptikCloud.Store.getExpenseCategories().map((c) => `<option value="${Utils.escapeHtml(c)}">${Utils.escapeHtml(c)}</option>`).join('')}
               </select>
             </div>
             <div id="exp-custom-cat-wrap" class="hidden">
