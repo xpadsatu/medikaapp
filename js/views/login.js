@@ -125,7 +125,6 @@ window.OptikCloud.LoginView = {
       isSubmitting = true;
       const res = Store.login(nameEl.value, this.pinValue);
       if (res.ok) {
-        Utils.showToast(`Halo, ${res.user.name}!`);
         onLoginSuccess(res.user);
       } else {
         isSubmitting = false;
