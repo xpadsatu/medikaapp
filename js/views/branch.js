@@ -37,10 +37,7 @@ window.OptikCloud.BranchView = {
               placeholder="Cari nomor nota atau kode transaksi..."
               class="w-full bg-transparent pl-11 pr-10 py-3.5 rounded-full text-sm text-[#111315] placeholder:text-[#9CA3AF] focus:outline-none"
             />
-            ${this.searchQuery
-        ? `<button type="button" id="btn-clear-search" class="absolute right-3.5 p-1 rounded-full text-[#7A828E] hover:bg-slate-100"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>`
-        : ''
-      }
+            <button type="button" id="btn-clear-search" class="${this.searchQuery ? '' : 'hidden'} absolute right-3.5 p-1 rounded-full text-[#7A828E] hover:bg-slate-100"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
           </div>
         </div>
 
@@ -139,14 +136,14 @@ window.OptikCloud.BranchView = {
   renderIncomeTab(activeShift, branchTxs, Constants) {
     const { Utils } = window.OptikCloud;
     const q = this.searchQuery.trim().toLowerCase();
-    const activeTxs = activeShift
-      ? branchTxs.filter(
-        (t) =>
-          t.shiftId === activeShift.id &&
-          t.type === 'INCOME' &&
-          (!q || t.customerName.toLowerCase().includes(q) || t.orderCode.toLowerCase().includes(q))
-      )
+    const allShiftTxs = activeShift
+      ? branchTxs.filter((t) => t.shiftId === activeShift.id && t.type === 'INCOME')
       : [];
+    const matchedCount = q
+      ? allShiftTxs.filter(
+        (t) => t.customerName.toLowerCase().includes(q) || t.orderCode.toLowerCase().includes(q)
+      ).length
+      : allShiftTxs.length;
 
     return `
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -253,13 +250,14 @@ window.OptikCloud.BranchView = {
           <div class="space-y-3">
             <div class="flex items-center justify-between px-1">
               <h3 class="text-base font-extrabold text-[#111315]">Transaksi Hari Ini</h3>
-              <span class="text-xs font-bold px-3 py-1 rounded-full bg-[#E8F6EE] text-[#256D49]">${activeTxs.length} Transaksi</span>
+              <span id="branch-income-count" class="text-xs font-bold px-3 py-1 rounded-full bg-[#E8F6EE] text-[#256D49]">${matchedCount} Transaksi</span>
             </div>
 
-            ${activeTxs.length === 0
+            ${allShiftTxs.length === 0
         ? `<div class="soft-card p-10 text-center text-sm text-[#7A828E]">Belum ada pemasukan tercatat hari ini.</div>`
-        : `<div class="space-y-3">
-                  ${activeTxs.map((tx) => this.renderIncomeCard(tx)).join('')}
+        : `<div class="space-y-3" id="branch-income-list">
+                  ${allShiftTxs.map((tx) => this.renderIncomeCard(tx, q)).join('')}
+                  <div id="branch-search-empty" class="${matchedCount === 0 ? '' : 'hidden'} soft-card p-10 text-center text-sm text-[#7A828E]">Belum ada pemasukan tercatat hari ini.</div>
                 </div>`
       }
           </div>
@@ -370,14 +368,16 @@ window.OptikCloud.BranchView = {
     `;
   },
 
-  renderIncomeCard(tx) {
+  renderIncomeCard(tx, q = '') {
     const { Utils } = window.OptikCloud;
     const isDp = tx.paymentStatus === 'DP / Uang Muka';
     const remaining = Math.max(0, Number(tx.totalAmount) - Number(tx.paidAmount));
     const initials = (tx.customerName || 'P').slice(0, 2).toUpperCase();
+    const searchText = `${tx.customerName || ''} ${tx.orderCode || ''}`.toLowerCase();
+    const isHidden = q && !searchText.includes(q);
 
     return `
-      <div class="anim-item soft-card p-4 flex flex-col gap-3">
+      <div data-search-item="${Utils.escapeHtml(searchText)}" class="${isHidden ? 'hidden ' : ''}anim-item soft-card p-4 flex flex-col gap-3">
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
             <div class="w-11 h-11 rounded-2xl ${isDp ? 'bg-amber-50 text-amber-600' : 'bg-[#E8F6EE] text-[#256D49]'} font-extrabold text-xs flex items-center justify-center shrink-0">
@@ -572,23 +572,38 @@ window.OptikCloud.BranchView = {
     const branch = Store.getBranchById(user.branchId);
 
     const searchInput = document.getElementById('branch-search-input');
+    const clearSearch = document.getElementById('btn-clear-search');
+    const applyInPlaceSearch = (rawQuery) => {
+      this.searchQuery = rawQuery;
+      const q = rawQuery.trim().toLowerCase();
+      if (clearSearch) clearSearch.classList.toggle('hidden', !rawQuery);
+      const items = document.querySelectorAll('[data-search-item]');
+      if (!items.length) return;
+      let visibleCount = 0;
+      items.forEach((el) => {
+        const match = !q || (el.dataset.searchItem || '').includes(q);
+        el.classList.toggle('hidden', !match);
+        if (match) visibleCount += 1;
+      });
+      const countBadge = document.getElementById('branch-income-count');
+      if (countBadge) countBadge.textContent = `${visibleCount} Transaksi`;
+      const emptyEl = document.getElementById('branch-search-empty');
+      if (emptyEl) emptyEl.classList.toggle('hidden', visibleCount > 0);
+    };
+
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
-        this.searchQuery = e.target.value;
-        App.render();
-        const nextInput = document.getElementById('branch-search-input');
-        if (nextInput) {
-          nextInput.focus();
-          nextInput.setSelectionRange(nextInput.value.length, nextInput.value.length);
-        }
+        applyInPlaceSearch(e.target.value);
       });
     }
 
-    const clearSearch = document.getElementById('btn-clear-search');
     if (clearSearch) {
       clearSearch.addEventListener('click', () => {
-        this.searchQuery = '';
-        App.render();
+        if (searchInput) {
+          searchInput.value = '';
+          searchInput.focus();
+        }
+        applyInPlaceSearch('');
       });
     }
 

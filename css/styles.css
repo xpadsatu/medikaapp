@@ -59,6 +59,18 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Keep outer page wrappers transparent so earth gradient & blurred blobs show through glass */
 #app-root > div,
 #app-root .min-h-screen {
@@ -73,6 +85,7 @@ body {
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
+  contain: layout paint;
 }
 
 .organic-blob {
@@ -212,7 +225,7 @@ h1, h2, h3, h4 {
   border-radius: 9999px !important;
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 10px 24px -6px rgba(22, 21, 19, 0.34);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, background-color 0.2s ease, color 0.2s ease;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, color 0.2s ease;
 }
 
 .btn-indigo:hover {
@@ -545,6 +558,17 @@ textarea:focus {
 @media (max-width: 640px) {
   input, select, textarea, button {
     font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

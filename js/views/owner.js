@@ -1095,7 +1095,7 @@ window.OptikCloud.OwnerView = {
         const nextIdx = Number(rect.dataset.chartIdx);
         if (this.selectedChartIdx !== nextIdx) {
           this.selectedChartIdx = nextIdx;
-          App.render();
+          App.render({ fromSync: true });
         }
       };
       rect.addEventListener('click', selectPoint);
@@ -1134,7 +1134,7 @@ window.OptikCloud.OwnerView = {
     document.querySelectorAll('[data-owner-tx-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.txTypeFilter = btn.dataset.ownerTxFilter;
-        App.render();
+        App.render({ fromSync: true });
       });
     });
 

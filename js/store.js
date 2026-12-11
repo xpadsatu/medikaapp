@@ -50,12 +50,33 @@ window.OptikCloud = window.OptikCloud || {};
 
   let state = loadState();
   const listeners = [];
+  let cacheWriteTimer = null;
 
-  function saveState(skipCloudSync = false) {
+  function persistLocalCache() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
       console.error('Gagal menyimpan state:', e);
+    }
+  }
+
+  function scheduleLocalCachePersist() {
+    if (cacheWriteTimer) clearTimeout(cacheWriteTimer);
+    cacheWriteTimer = setTimeout(() => {
+      cacheWriteTimer = null;
+      persistLocalCache();
+    }, 120);
+  }
+
+  function saveState(skipCloudSync = false, deferLocalCache = false) {
+    if (deferLocalCache) {
+      scheduleLocalCachePersist();
+    } else {
+      if (cacheWriteTimer) {
+        clearTimeout(cacheWriteTimer);
+        cacheWriteTimer = null;
+      }
+      persistLocalCache();
     }
     if (!skipCloudSync && window.OptikCloud.FirebaseSync) {
       window.OptikCloud.FirebaseSync.pushDiff(state);
@@ -71,7 +92,7 @@ window.OptikCloud = window.OptikCloud || {};
     applyRemoteCollection(collectionName, items) {
       if (!Array.isArray(items)) return;
       state[collectionName] = items;
-      saveState(true);
+      saveState(true, true);
     },
 
     getState() {

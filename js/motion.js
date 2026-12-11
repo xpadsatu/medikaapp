@@ -1,9 +1,17 @@
 window.OptikCloud = window.OptikCloud || {};
 
 window.OptikCloud.Motion = {
+  prefersReducedMotion() {
+    return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  },
+
   // Staggered entrance for cards and list items
-  animatePage() {
-    if (typeof window.gsap === 'undefined') return;
+  animatePage(options = {}) {
+    if (options.fromSync || this.prefersReducedMotion() || typeof window.gsap === 'undefined') {
+      this.bindTactileFeedback();
+      this.enhanceSelects();
+      return;
+    }
 
     const hero = document.querySelectorAll('.anim-hero');
     const cards = document.querySelectorAll('.anim-card');
@@ -64,11 +72,12 @@ window.OptikCloud.Motion = {
   },
 
   animateCounters() {
-    if (typeof window.gsap === 'undefined') return;
+    if (this.prefersReducedMotion() || typeof window.gsap === 'undefined') return;
     const { Utils } = window.OptikCloud;
 
     document.querySelectorAll('[data-count-rupiah]').forEach((el) => {
       const target = Number(el.dataset.countRupiah) || 0;
+      if (target === 0) return;
       const obj = { val: 0 };
       gsap.to(obj, {
         val: target,
@@ -81,31 +90,36 @@ window.OptikCloud.Motion = {
     });
   },
 
-  animateModalOpen() {
-    if (typeof window.gsap === 'undefined') return;
-    const backdrop = document.querySelector('.modal-backdrop');
-    const sheet = document.querySelector('.modal-sheet');
-    if (backdrop) {
-      gsap.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.28, ease: 'power2.out' });
+  animateModalOpen(scopeRoot = document) {
+    if (!this.prefersReducedMotion() && typeof window.gsap !== 'undefined') {
+      const backdrop = scopeRoot.querySelector('.modal-backdrop');
+      const sheet = scopeRoot.querySelector('.modal-sheet');
+      if (backdrop) {
+        gsap.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.28, ease: 'power2.out' });
+      }
+      if (sheet) {
+        gsap.fromTo(
+          sheet,
+          { opacity: 0, y: 28, scale: 0.94 },
+          { opacity: 1, y: 0, scale: 1, duration: 0.44, ease: 'expo.out', clearProps: 'transform' }
+        );
+      }
     }
-    if (sheet) {
-      gsap.fromTo(
-        sheet,
-        { opacity: 0, y: 28, scale: 0.94 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.44, ease: 'expo.out', clearProps: 'transform' }
-      );
-    }
-    this.enhanceSelects();
+    this.bindTactileFeedback(scopeRoot);
+    this.enhanceSelects(scopeRoot);
   },
 
-  // Custom GSAP-animated transparent portaled dropdown popup (never clipped by modal cards)
-  enhanceSelects() {
-    // Clean up orphaned portaled menus from prior renders
+  cleanupOrphanedSelectMenus() {
     document.querySelectorAll('.custom-select-menu').forEach((menu) => {
       if (!menu._ownerTrigger || !document.body.contains(menu._ownerTrigger)) {
         menu.remove();
       }
     });
+  },
+
+  // Custom GSAP-animated transparent portaled dropdown popup (never clipped by modal cards)
+  enhanceSelects(scopeRoot = document) {
+    this.cleanupOrphanedSelectMenus();
 
     const closeAll = (exceptMenu = null) => {
       document.querySelectorAll('.custom-select-menu').forEach((menu) => {
@@ -142,7 +156,7 @@ window.OptikCloud.Motion = {
       window.addEventListener('resize', () => closeAll());
     }
 
-    document.querySelectorAll('select').forEach((sel) => {
+    scopeRoot.querySelectorAll('select').forEach((sel) => {
       if (sel.dataset.enhancedSelect) return;
       sel.dataset.enhancedSelect = '1';
 
@@ -278,9 +292,9 @@ window.OptikCloud.Motion = {
     );
   },
 
-  bindTactileFeedback() {
-    if (typeof window.gsap === 'undefined') return;
-    document.querySelectorAll('.tactile-btn').forEach((btn) => {
+  bindTactileFeedback(scopeRoot = document) {
+    if (this.prefersReducedMotion() || typeof window.gsap === 'undefined') return;
+    scopeRoot.querySelectorAll('.tactile-btn').forEach((btn) => {
       if (btn.dataset.motionBound) return;
       btn.dataset.motionBound = '1';
       btn.addEventListener('pointerdown', () => {

@@ -35,7 +35,7 @@ window.OptikCloud.App = {
           ${bodyHtml}
         </main>
         ${bottomNavHtml}
-        ${modalHtml}
+        <div id="modal-root">${modalHtml}</div>
       </div>
     `;
 
@@ -54,10 +54,10 @@ window.OptikCloud.App = {
     this.refreshIcons();
 
     if (options.modalOnly) {
-      Motion.animateModalOpen();
+      Motion.animateModalOpen(document.getElementById('modal-root') || document);
     } else {
-      Motion.animatePage();
-      if (this.modal) Motion.animateModalOpen();
+      Motion.animatePage(options);
+      if (this.modal) Motion.animateModalOpen(document.getElementById('modal-root') || document);
     }
   },
 
@@ -236,12 +236,31 @@ window.OptikCloud.App = {
   },
 
   openModal(type, payload = {}) {
+    const { Store, Motion } = window.OptikCloud;
+    const user = Store.getCurrentUser();
     this.modal = { type, payload };
+    const modalRoot = document.getElementById('modal-root');
+    if (modalRoot && user) {
+      modalRoot.innerHTML = this.renderModal(user);
+      this.bindModalEvents(user);
+      this.refreshIcons();
+      Motion.animateModalOpen(modalRoot);
+      return;
+    }
     this.render({ modalOnly: true });
   },
 
-  closeModal() {
+  closeModal(skipPageRender = false) {
+    const { Motion } = window.OptikCloud;
     this.modal = null;
+    if (skipPageRender) {
+      const modalRoot = document.getElementById('modal-root');
+      if (modalRoot) modalRoot.innerHTML = '';
+      if (Motion && typeof Motion.cleanupOrphanedSelectMenus === 'function') {
+        Motion.cleanupOrphanedSelectMenus();
+      }
+      return;
+    }
     this.render();
   },
 
@@ -1059,6 +1078,9 @@ window.OptikCloud.App = {
     let moved = false;
     let startX = 0;
     let currentX = toX;
+    let cachedRect = null;
+    let cachedSw = slotW;
+    let lastHoverIdx = activeIdx;
 
     dock.addEventListener('pointerdown', (e) => {
       if (e.button && e.button !== 0) return;
@@ -1067,10 +1089,10 @@ window.OptikCloud.App = {
       startX = e.clientX;
       dock.setPointerCapture?.(e.pointerId);
 
-      const rect = dock.getBoundingClientRect();
-      const sw = getSlotWidth();
-      // Immediately align thumb under pointer if user starts dragging
-      currentX = Math.max(0, Math.min((count - 1) * sw, e.clientX - rect.left - 6 - sw / 2));
+      cachedRect = dock.getBoundingClientRect();
+      cachedSw = (cachedRect.width - 12) / count;
+      currentX = Math.max(0, Math.min((count - 1) * cachedSw, e.clientX - cachedRect.left - 6 - cachedSw / 2));
+      lastHoverIdx = activeIdx;
 
       if (typeof window.gsap !== 'undefined') {
         gsap.to(thumb, { scale: 1.04, duration: 0.16, ease: 'power2.out' });
@@ -1078,20 +1100,21 @@ window.OptikCloud.App = {
     });
 
     dock.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      if (Math.abs(e.clientX - startX) > 6) moved = true;
+      if (!dragging || !cachedRect) return;
+      if (!moved && Math.abs(e.clientX - startX) > 6) moved = true;
       if (!moved) return;
 
-      const rect = dock.getBoundingClientRect();
-      const sw = getSlotWidth();
-      currentX = Math.max(0, Math.min((count - 1) * sw, e.clientX - rect.left - 6 - sw / 2));
+      currentX = Math.max(0, Math.min((count - 1) * cachedSw, e.clientX - cachedRect.left - 6 - cachedSw / 2));
       if (typeof window.gsap !== 'undefined') {
         gsap.to(thumb, { x: currentX, duration: 0.08, ease: 'power1.out', overwrite: 'auto' });
       } else {
         thumb.style.transform = `translateX(${currentX}px)`;
       }
-      const hoverIdx = Math.round(currentX / sw);
-      highlightBtn(hoverIdx);
+      const hoverIdx = Math.round(currentX / cachedSw);
+      if (hoverIdx !== lastHoverIdx) {
+        lastHoverIdx = hoverIdx;
+        highlightBtn(hoverIdx);
+      }
     });
 
     const endDrag = (e) => {
@@ -1101,8 +1124,9 @@ window.OptikCloud.App = {
         dock.releasePointerCapture?.(e.pointerId);
       } catch (err) {}
 
-      const rect = dock.getBoundingClientRect();
-      const sw = getSlotWidth();
+      const rect = cachedRect || dock.getBoundingClientRect();
+      const sw = cachedSw || getSlotWidth();
+      cachedRect = null;
       if (moved) {
         const snapIdx = Math.max(0, Math.min(count - 1, Math.round(currentX / sw)));
         this.lastDockIndex = activeIdx;
@@ -1132,7 +1156,7 @@ window.OptikCloud.App = {
     const { Store, Utils, Motion } = window.OptikCloud;
 
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-      btn.addEventListener('click', () => this.closeModal());
+      btn.addEventListener('click', () => this.closeModal(true));
     });
 
     const openShiftForm = document.getElementById('modal-open-shift-form');

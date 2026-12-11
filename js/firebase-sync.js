@@ -18,6 +18,9 @@ window.OptikCloud = window.OptikCloud || {};
   let storeRef = null;
   let isReady = false;
   let renderTimer = null;
+  let pushTimer = null;
+  let isFlushing = false;
+  let pendingState = null;
 
   // Snapshot of last synced JSON per collection & docId to avoid echo loops and minimize writes
   const lastSyncedDocs = {
@@ -31,21 +34,22 @@ window.OptikCloud = window.OptikCloud || {};
 
   const seededOnce = {};
 
-  function sanitizeDoc(obj) {
-    return JSON.parse(JSON.stringify(obj));
+  function serializeDoc(obj) {
+    return JSON.stringify(obj);
   }
 
   function scheduleSafeRender() {
     if (renderTimer) clearTimeout(renderTimer);
     renderTimer = setTimeout(() => {
+      renderTimer = null;
       const app = window.OptikCloud.App;
       if (!app) return;
       // Avoid interrupting active typing or open modals
       const activeTag = document.activeElement?.tagName;
       const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
       if (isTyping || app.modal) return;
-      app.render();
-    }, 120);
+      app.render({ fromSync: true });
+    }, 180);
   }
 
   function initSnapshotFromLocal(state) {
@@ -53,7 +57,7 @@ window.OptikCloud = window.OptikCloud || {};
       const map = {};
       (state[col] || []).forEach((item) => {
         if (item && item.id) {
-          map[item.id] = JSON.stringify(sanitizeDoc(item));
+          map[item.id] = serializeDoc(item);
         }
       });
       lastSyncedDocs[col] = map;
@@ -66,9 +70,9 @@ window.OptikCloud = window.OptikCloud || {};
       const batch = db.batch();
       items.forEach((item) => {
         if (!item || !item.id) return;
-        const clean = sanitizeDoc(item);
-        lastSyncedDocs[col][item.id] = JSON.stringify(clean);
-        batch.set(db.collection(col).doc(item.id), clean);
+        const serialized = serializeDoc(item);
+        lastSyncedDocs[col][item.id] = serialized;
+        batch.set(db.collection(col).doc(item.id), JSON.parse(serialized));
       });
       await batch.commit();
     } catch (err) {
@@ -103,7 +107,7 @@ window.OptikCloud = window.OptikCloud || {};
           if (!data) return;
           const item = { ...data, id: data.id || doc.id };
           remoteItems.push(item);
-          nextMap[item.id] = JSON.stringify(sanitizeDoc(item));
+          nextMap[item.id] = serializeDoc(item);
         });
 
         // Sort chronologically for time-series collections
@@ -160,13 +164,38 @@ window.OptikCloud = window.OptikCloud || {};
 
         isReady = true;
         COLLECTIONS.forEach((col) => subscribeCollection(col));
+
+        const flushIfPending = () => {
+          if (pushTimer && pendingState) {
+            clearTimeout(pushTimer);
+            pushTimer = null;
+            this.flushDiff();
+          }
+        };
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') flushIfPending();
+        });
+        window.addEventListener('pagehide', flushIfPending);
       } catch (err) {
         console.error('[FirebaseSync] Gagal inisialisasi Firebase:', err);
       }
     },
 
-    async pushDiff(state) {
+    pushDiff(state) {
       if (!isReady || !db) return;
+      pendingState = state;
+      if (pushTimer) clearTimeout(pushTimer);
+      pushTimer = setTimeout(() => {
+        pushTimer = null;
+        this.flushDiff();
+      }, 100);
+    },
+
+    async flushDiff() {
+      if (!isReady || !db || !pendingState || isFlushing) return;
+      const state = pendingState;
+      pendingState = null;
+      isFlushing = true;
 
       try {
         const ops = [];
@@ -178,11 +207,10 @@ window.OptikCloud = window.OptikCloud || {};
 
           currentItems.forEach((item) => {
             if (!item || !item.id) return;
-            const clean = sanitizeDoc(item);
-            const serialized = JSON.stringify(clean);
+            const serialized = serializeDoc(item);
             nextMap[item.id] = serialized;
             if (prevMap[item.id] !== serialized) {
-              ops.push({ type: 'set', col, id: item.id, data: clean });
+              ops.push({ type: 'set', col, id: item.id, data: JSON.parse(serialized) });
             }
           });
 
@@ -195,21 +223,26 @@ window.OptikCloud = window.OptikCloud || {};
           lastSyncedDocs[col] = nextMap;
         });
 
-        if (ops.length === 0) return;
-
-        // Commit in chunks of 450 (Firestore batch limit is 500)
-        for (let i = 0; i < ops.length; i += 450) {
-          const chunk = ops.slice(i, i + 450);
-          const batch = db.batch();
-          chunk.forEach((op) => {
-            const ref = db.collection(op.col).doc(op.id);
-            if (op.type === 'set') batch.set(ref, op.data);
-            else batch.delete(ref);
-          });
-          await batch.commit();
+        if (ops.length > 0) {
+          // Commit in chunks of 450 (Firestore batch limit is 500)
+          for (let i = 0; i < ops.length; i += 450) {
+            const chunk = ops.slice(i, i + 450);
+            const batch = db.batch();
+            chunk.forEach((op) => {
+              const ref = db.collection(op.col).doc(op.id);
+              if (op.type === 'set') batch.set(ref, op.data);
+              else batch.delete(ref);
+            });
+            await batch.commit();
+          }
         }
       } catch (err) {
         console.warn('[FirebaseSync] Gagal menyinkronkan perubahan ke Firestore:', err);
+      } finally {
+        isFlushing = false;
+        if (pendingState && !pushTimer) {
+          this.flushDiff();
+        }
       }
     },
   };

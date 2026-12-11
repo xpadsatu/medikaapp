@@ -48,10 +48,30 @@ window.OptikCloud.Utils = {
     `;
   },
 
+  _numFmt: typeof Intl !== 'undefined' ? new Intl.NumberFormat('id-ID') : null,
+  _dateTimeFmt:
+    typeof Intl !== 'undefined'
+      ? new Intl.DateTimeFormat('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : null,
+  _timeFmt:
+    typeof Intl !== 'undefined'
+      ? new Intl.DateTimeFormat('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : null,
+
   formatRupiah(amount) {
     const num = Number(amount) || 0;
     const prefix = num < 0 ? '-Rp ' : 'Rp ';
-    return prefix + Math.abs(num).toLocaleString('id-ID');
+    const abs = Math.abs(num);
+    return prefix + (this._numFmt ? this._numFmt.format(abs) : abs.toLocaleString('id-ID'));
   },
 
   formatCompactRupiah(amount) {
@@ -71,28 +91,33 @@ window.OptikCloud.Utils = {
 
   formatMoneyInput(val) {
     const num = this.parseMoney(val);
-    return num > 0 ? num.toLocaleString('id-ID') : '';
+    if (num <= 0) return '';
+    return this._numFmt ? this._numFmt.format(num) : num.toLocaleString('id-ID');
   },
 
   formatDateTime(isoString) {
     if (!isoString) return '-';
     const d = new Date(isoString);
-    return d.toLocaleString('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    return this._dateTimeFmt
+      ? this._dateTimeFmt.format(d)
+      : d.toLocaleString('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
   },
 
   formatTime(isoString) {
     if (!isoString) return '-';
     const d = new Date(isoString);
-    return d.toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    return this._timeFmt
+      ? this._timeFmt.format(d)
+      : d.toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
   },
 
   isToday(isoString) {
