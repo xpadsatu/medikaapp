@@ -5,7 +5,32 @@ window.OptikCloud.App = {
   lastDockIndex: 0,
 
   init() {
+    this.disableTextCopy();
     this.render();
+  },
+
+  disableTextCopy() {
+    if (window._optikCopyDisabled) return;
+    window._optikCopyDisabled = true;
+
+    const isEditable = (target) => {
+      if (!target || !target.tagName) return false;
+      const tag = target.tagName.toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
+    };
+
+    document.addEventListener('copy', (e) => {
+      if (!isEditable(e.target)) e.preventDefault();
+    });
+    document.addEventListener('cut', (e) => {
+      if (!isEditable(e.target)) e.preventDefault();
+    });
+    document.addEventListener('selectstart', (e) => {
+      if (!isEditable(e.target)) e.preventDefault();
+    });
+    document.addEventListener('contextmenu', (e) => {
+      if (!isEditable(e.target)) e.preventDefault();
+    });
   },
 
   render(options = {}) {

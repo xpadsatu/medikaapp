@@ -55,8 +55,21 @@ body {
   background: linear-gradient(145deg, var(--earth-cream) 0%, var(--earth-sand) 48%, var(--earth-stone) 100%);
   background-attachment: fixed;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
   overflow-x: hidden;
   transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
 }
 
 button,
