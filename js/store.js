@@ -20,12 +20,13 @@ window.OptikCloud = window.OptikCloud || {};
               else if (!u.roleLabel) u.roleLabel = `Owner ${ownerIdx}`;
             }
           });
-          // Bersihkan seluruh transaksi, pengeluaran, shift & selisih (pertahankan cabang & akun pengguna)
-          if (!parsed.clearedFinancialsV3) {
+          // Bersihkan seluruh transaksi, pengeluaran, shift, rekap bulanan & selisih (pertahankan cabang & akun pengguna)
+          if (!parsed.clearedFinancialsV4) {
             parsed.transactions = [];
             parsed.shifts = [];
             parsed.auditLogs = [];
-            parsed.clearedFinancialsV3 = true;
+            parsed.ownerMonthlyReports = [];
+            parsed.clearedFinancialsV4 = true;
             try {
               localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
             } catch (e) {}
@@ -45,7 +46,7 @@ window.OptikCloud = window.OptikCloud || {};
     const seed = SeedData();
     return {
       ...seed,
-      clearedFinancialsV3: true,
+      clearedFinancialsV4: true,
       sessionUserId: null,
       ownerBranchFilter: 'ALL',
     };
