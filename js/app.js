@@ -854,8 +854,11 @@ window.OptikCloud.App = {
               .join('')
           : `<option value="Tunai" ${tx.paymentMethod === 'Tunai' ? 'selected' : ''}>Tunai (Laci Kasir)</option>
              <option value="Transfer" ${tx.paymentMethod === 'Transfer' ? 'selected' : ''}>Transfer Cabang</option>`;
+        const maxEditCash = isExpense
+          ? Store.getAvailableCashForExpense(isOwnerTx ? 'OWNER' : tx.branchId, tx.id)
+          : Infinity;
         content = `
-          <form id="modal-edit-tx-form" class="space-y-4">
+          <form id="modal-edit-tx-form" data-max-cash="${isExpense ? maxEditCash : ''}" class="space-y-4">
             <div>
               <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">${isExpense ? 'Kategori Biaya' : 'Kategori Pemasukan'}</label>
               <select id="edit-tx-category" class="w-full rounded-2xl bg-[#F2F3F5] px-3.5 py-3 text-sm font-semibold text-[#111315]">
@@ -870,13 +873,16 @@ window.OptikCloud.App = {
             </div>
             <div>
               <div class="flex items-center justify-between mb-1.5 px-1">
-                <label class="block text-xs font-bold text-[#7A828E]">Nominal ${isExpense ? 'Pengeluaran' : 'Pemasukan'}</label>
+                <label class="block text-xs font-bold text-[#7A828E]">Nominal ${isExpense ? 'Pengeluaran' : 'Pemasukan'} ${
+                  isExpense ? `<span class="text-[#256D49]">(Maks: ${Utils.formatRupiah(maxEditCash)})</span>` : ''
+                }</label>
                 <button type="button" id="btn-reset-edit-tx" class="text-[11px] font-bold text-[#7A828E] hover:text-rose-500">Reset</button>
               </div>
               <div class="relative">
                 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-extrabold text-[#7A828E]">Rp</span>
                 <input id="edit-tx-total" type="text" inputmode="numeric" required value="${Utils.formatMoneyInput(tx.totalAmount)}" class="w-full rounded-2xl bg-[#F2F3F5] pl-11 pr-4 py-3 text-lg font-extrabold text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition" />
               </div>
+              <div id="edit-tx-limit-warning" class="hidden text-[11px] font-bold text-rose-600 mt-1.5 ml-1"></div>
               <div class="flex flex-wrap gap-1.5 mt-2">
                 ${[
                   { label: '+10rb', val: 10000 },
@@ -1689,9 +1695,30 @@ window.OptikCloud.App = {
       const catEl = document.getElementById('edit-tx-category');
       const customCatWrap = document.getElementById('edit-tx-custom-cat-wrap');
 
+      const editMaxAttr = editTxForm.dataset.maxCash;
+      const editMaxCash = editMaxAttr !== undefined && editMaxAttr !== '' ? Number(editMaxAttr) : Infinity;
+      const editWarnEl = document.getElementById('edit-tx-limit-warning');
+
+      const clampEditTotal = (rawVal) => {
+        if (!totalEl) return 0;
+        const parsed = Utils.parseMoney(rawVal);
+        if (parsed > editMaxCash) {
+          totalEl.value = editMaxCash > 0 ? Utils.formatMoneyInput(editMaxCash) : '';
+          if (editWarnEl) {
+            editWarnEl.textContent = `Nominal tidak boleh melebihi kas tersedia (${Utils.formatRupiah(editMaxCash)}).`;
+            editWarnEl.classList.remove('hidden');
+          }
+          Motion.shakeElement(totalEl);
+          return editMaxCash;
+        }
+        totalEl.value = Utils.formatMoneyInput(parsed);
+        if (editWarnEl) editWarnEl.classList.add('hidden');
+        return parsed;
+      };
+
       if (totalEl) {
         totalEl.addEventListener('input', () => {
-          totalEl.value = Utils.formatMoneyInput(totalEl.value);
+          clampEditTotal(totalEl.value);
         });
       }
       if (dpEl) {
@@ -1702,7 +1729,7 @@ window.OptikCloud.App = {
       document.querySelectorAll('[data-add-edit-tx]').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (!totalEl) return;
-          totalEl.value = Utils.formatMoneyInput(Utils.parseMoney(totalEl.value) + Number(btn.dataset.addEditTx));
+          clampEditTotal(Utils.parseMoney(totalEl.value) + Number(btn.dataset.addEditTx));
           Motion.pulseElement(totalEl);
         });
       });

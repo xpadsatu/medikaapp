@@ -649,6 +649,15 @@ window.OptikCloud = window.OptikCloud || {};
       if (isNaN(totalAmount) || totalAmount <= 0) {
         return { ok: false, error: 'Nominal transaksi harus lebih dari 0.' };
       }
+      if (isExpense) {
+        const availableCash = this.getAvailableCashForExpense(targetBranchId, null, user.role === 'staf_cabang' ? user.id : null);
+        if (totalAmount > availableCash) {
+          return {
+            ok: false,
+            error: `Pengeluaran melebihi kas cabang yang tersedia (${Utils.formatRupiah(availableCash)}).`,
+          };
+        }
+      }
       if (!isExpense && (isNaN(paidAmount) || paidAmount <= 0 || paidAmount > totalAmount)) {
         return { ok: false, error: 'Nominal DP harus antara Rp 1 dan total harga.' };
       }
@@ -731,6 +740,38 @@ window.OptikCloud = window.OptikCloud || {};
       return state.ownerMonthlyReports || [];
     },
 
+    getAvailableCashForExpense(targetBranchId = 'OWNER', excludeTxId = null, staffId = null) {
+      const excludeTx = excludeTxId ? state.transactions.find((t) => t.id === excludeTxId) : null;
+      const refundAmt =
+        excludeTx && excludeTx.type === 'EXPENSE' && excludeTx.approvalStatus === 'COMPLETED'
+          ? Number(excludeTx.totalAmount) || Number(excludeTx.paidAmount) || 0
+          : 0;
+
+      if (!targetBranchId || targetBranchId === 'OWNER') {
+        const summary = this.getOwnerCashflowSummary('ALL');
+        const addBack = excludeTx && (excludeTx.branchId === 'OWNER' || excludeTx.isOwnerTx) ? refundAmt : 0;
+        return Math.max(0, summary.netBalance + addBack);
+      }
+
+      const activeShift = this.getActiveShift(targetBranchId, staffId);
+      let branchCash = 0;
+      if (activeShift) {
+        branchCash = this.getShiftMetrics(activeShift.id).expectedCash;
+      } else {
+        branchCash = this.getBranchSummary(targetBranchId).cashInDrawer;
+      }
+
+      const addBack =
+        excludeTx &&
+        excludeTx.branchId === targetBranchId &&
+        excludeTx.paymentMethod === 'Tunai' &&
+        (!activeShift || excludeTx.shiftId === activeShift.id)
+          ? refundAmt
+          : 0;
+
+      return Math.max(0, branchCash + addBack);
+    },
+
     addOwnerTransaction(payload) {
       const user = this.getCurrentUser();
       if (!user || user.role !== 'owner_mitra') {
@@ -749,6 +790,16 @@ window.OptikCloud = window.OptikCloud || {};
       const branch = isOwnerScope ? null : this.getBranchById(targetScope);
       if (!isOwnerScope && !branch) {
         return { ok: false, error: 'Cabang tujuan tidak ditemukan.' };
+      }
+
+      if (isExpense) {
+        const availableCash = this.getAvailableCashForExpense(targetScope);
+        if (totalAmount > availableCash) {
+          return {
+            ok: false,
+            error: `Pengeluaran melebihi ${isOwnerScope ? 'kas Owner' : `kas ${branch.name}`} yang tersedia (${Utils.formatRupiah(availableCash)}).`,
+          };
+        }
       }
 
       const activeShift = isOwnerScope ? null : this.getActiveShift(targetScope);
@@ -940,6 +991,16 @@ window.OptikCloud = window.OptikCloud || {};
       const totalAmount = Number(payload.totalAmount);
       if (isNaN(totalAmount) || totalAmount <= 0) {
         return { ok: false, error: 'Nominal harus lebih dari Rp 0.' };
+      }
+      if (isExpense) {
+        const targetScope = tx.branchId === 'OWNER' || tx.isOwnerTx ? 'OWNER' : tx.branchId;
+        const availableCash = this.getAvailableCashForExpense(targetScope, tx.id);
+        if (totalAmount > availableCash) {
+          return {
+            ok: false,
+            error: `Nominal pengeluaran melebihi kas tersedia (${Utils.formatRupiah(availableCash)}).`,
+          };
+        }
       }
 
       const oldAmount = tx.totalAmount;

@@ -890,6 +890,7 @@ window.OptikCloud.OwnerView = {
     const allOwnerTxs = summary.transactions;
     const incomeTxs = allOwnerTxs.filter((t) => t.type === 'INCOME');
     const expenseTxs = allOwnerTxs.filter((t) => t.type === 'EXPENSE');
+    const availableOwnerCash = Store.getAvailableCashForExpense('OWNER');
     const visibleTxs =
       this.ownerCashFilter === 'INCOME'
         ? incomeTxs
@@ -963,6 +964,13 @@ window.OptikCloud.OwnerView = {
               <h3 class="text-base font-extrabold text-[#111315]">Catat Kas Owner</h3>
               <p class="text-xs text-[#7A828E]">Pemasukan atau pengeluaran langsung oleh Owner.</p>
             </div>
+            ${
+              isExpense
+                ? `<span id="owner-exp-max-badge" class="shrink-0 text-[11px] font-extrabold px-2.5 py-1 rounded-full ${
+                    availableOwnerCash > 0 ? 'bg-[#E8F6EE] text-[#256D49]' : 'bg-rose-50 text-rose-600'
+                  }">Maks: ${Utils.formatRupiah(availableOwnerCash)}</span>`
+                : ''
+            }
           </div>
 
           <!-- Segmented Toggle Pengeluaran / Pemasukan -->
@@ -1034,7 +1042,10 @@ window.OptikCloud.OwnerView = {
               </div>
               <div class="relative">
                 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-extrabold text-[#7A828E]">Rp</span>
-                <input id="owner-tx-amount" type="text" inputmode="numeric" required placeholder="500.000" class="w-full rounded-2xl bg-[#F2F3F5] pl-11 pr-4 py-3 text-lg font-extrabold text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition" />
+                <input id="owner-tx-amount" type="text" inputmode="numeric" required ${isExpense && availableOwnerCash <= 0 ? 'disabled' : ''} placeholder="${isExpense && availableOwnerCash <= 0 ? 'Kas kosong (Rp 0)' : '500.000'}" class="w-full rounded-2xl bg-[#F2F3F5] pl-11 pr-4 py-3 text-lg font-extrabold text-[#111315] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition" />
+              </div>
+              <div id="owner-exp-limit-warning" class="${isExpense && availableOwnerCash <= 0 ? '' : 'hidden'} text-[11px] font-bold text-rose-600 mt-1.5 ml-1">
+                ${isExpense && availableOwnerCash <= 0 ? 'Kas tersedia Rp 0. Tidak dapat mencatat pengeluaran.' : ''}
               </div>
               <div class="flex flex-wrap gap-1.5 mt-2.5">
                 ${[
@@ -1068,7 +1079,9 @@ window.OptikCloud.OwnerView = {
 
             <button
               type="submit"
-              class="tactile-btn w-full py-3.5 rounded-full font-bold text-sm text-white flex items-center justify-center gap-2 transition ${
+              id="btn-submit-owner-tx"
+              ${isExpense && availableOwnerCash <= 0 ? 'disabled' : ''}
+              class="tactile-btn disabled:opacity-45 disabled:pointer-events-none w-full py-3.5 rounded-full font-bold text-sm text-white flex items-center justify-center gap-2 transition ${
                 isExpense ? 'bg-rose-600 hover:bg-rose-700' : 'btn-indigo'
               }"
             >
@@ -1633,20 +1646,85 @@ window.OptikCloud.OwnerView = {
     if (ownerCashForm) {
       const amtEl = document.getElementById('owner-tx-amount');
       const catEl = document.getElementById('owner-tx-category');
+      const branchEl = document.getElementById('owner-tx-branch');
       const customWrap = document.getElementById('owner-tx-custom-cat-wrap');
       const customInput = document.getElementById('owner-tx-custom-cat');
+      const maxBadgeEl = document.getElementById('owner-exp-max-badge');
+      const warnEl = document.getElementById('owner-exp-limit-warning');
+      const submitBtn = document.getElementById('btn-submit-owner-tx');
+      const isExpenseMode = this.ownerTxMode === 'EXPENSE';
+
+      const getOwnerMaxCash = () => {
+        if (!isExpenseMode) return Infinity;
+        const targetScope = branchEl ? branchEl.value : 'OWNER';
+        return Store.getAvailableCashForExpense(targetScope);
+      };
+
+      const syncOwnerExpenseLimitUI = () => {
+        if (!isExpenseMode) return;
+        const maxCash = getOwnerMaxCash();
+        if (maxBadgeEl) {
+          maxBadgeEl.textContent = `Maks: ${Utils.formatRupiah(maxCash)}`;
+          maxBadgeEl.className = `shrink-0 text-[11px] font-extrabold px-2.5 py-1 rounded-full ${
+            maxCash > 0 ? 'bg-[#E8F6EE] text-[#256D49]' : 'bg-rose-50 text-rose-600'
+          }`;
+        }
+        if (amtEl) {
+          amtEl.disabled = maxCash <= 0;
+          amtEl.placeholder = maxCash > 0 ? '500.000' : 'Kas kosong (Rp 0)';
+        }
+        if (submitBtn) submitBtn.disabled = maxCash <= 0;
+        if (warnEl) {
+          if (maxCash <= 0) {
+            warnEl.textContent = 'Kas tersedia Rp 0. Tidak dapat mencatat pengeluaran.';
+            warnEl.classList.remove('hidden');
+          } else {
+            warnEl.classList.add('hidden');
+          }
+        }
+      };
+
+      const clampOwnerAmount = (rawVal) => {
+        if (!amtEl) return 0;
+        const parsed = Utils.parseMoney(rawVal);
+        if (!isExpenseMode) {
+          amtEl.value = Utils.formatMoneyInput(parsed);
+          return parsed;
+        }
+        const maxCash = getOwnerMaxCash();
+        if (parsed > maxCash) {
+          amtEl.value = maxCash > 0 ? Utils.formatMoneyInput(maxCash) : '';
+          if (warnEl) {
+            warnEl.textContent = `Nominal tidak boleh melebihi kas tersedia (${Utils.formatRupiah(maxCash)}).`;
+            warnEl.classList.remove('hidden');
+          }
+          window.OptikCloud.Motion?.shakeElement(amtEl);
+          return maxCash;
+        }
+        amtEl.value = Utils.formatMoneyInput(parsed);
+        if (warnEl && maxCash > 0) warnEl.classList.add('hidden');
+        return parsed;
+      };
+
+      if (branchEl && isExpenseMode) {
+        branchEl.addEventListener('change', () => {
+          syncOwnerExpenseLimitUI();
+          if (amtEl && amtEl.value) clampOwnerAmount(amtEl.value);
+        });
+      }
 
       if (amtEl) {
         amtEl.addEventListener('input', () => {
-          amtEl.value = Utils.formatMoneyInput(amtEl.value);
+          clampOwnerAmount(amtEl.value);
         });
       }
 
       document.querySelectorAll('[data-add-owner-amt]').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (!amtEl) return;
+          if (isExpenseMode && getOwnerMaxCash() <= 0) return;
           const next = Utils.parseMoney(amtEl.value) + Number(btn.dataset.addOwnerAmt);
-          amtEl.value = Utils.formatMoneyInput(next);
+          clampOwnerAmount(next);
           window.OptikCloud.Motion?.pulseElement(amtEl);
         });
       });
@@ -1655,6 +1733,7 @@ window.OptikCloud.OwnerView = {
       if (resetAmtBtn && amtEl) {
         resetAmtBtn.addEventListener('click', () => {
           amtEl.value = '';
+          if (warnEl && (!isExpenseMode || getOwnerMaxCash() > 0)) warnEl.classList.add('hidden');
           amtEl.focus();
         });
       }

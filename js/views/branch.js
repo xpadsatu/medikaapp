@@ -404,15 +404,25 @@ window.OptikCloud.BranchView = {
   },
 
   renderExpenseTab(activeShift, branchTxs, branch, Constants) {
-    const { Utils } = window.OptikCloud;
+    const { Store, Utils } = window.OptikCloud;
     const expenses = branchTxs.filter((t) => t.type === 'EXPENSE');
+    const availableCash = activeShift ? Math.max(0, Store.getShiftMetrics(activeShift.id).expectedCash) : 0;
 
     return `
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div class="lg:col-span-5 soft-card p-5 sm:p-6 anim-card">
-          <h3 class="text-base font-extrabold text-[#111315] mb-4">Catat Pengeluaran</h3>
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <h3 class="text-base font-extrabold text-[#111315]">Catat Pengeluaran</h3>
+            ${
+              activeShift
+                ? `<span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full ${
+                    availableCash > 0 ? 'bg-[#E8F6EE] text-[#256D49]' : 'bg-rose-50 text-rose-600'
+                  }">Maks: ${Utils.formatRupiah(availableCash)}</span>`
+                : ''
+            }
+          </div>
 
-          <form id="expense-form" class="space-y-3.5 ${!activeShift ? 'opacity-50 pointer-events-none' : ''}">
+          <form id="expense-form" data-max-cash="${availableCash}" class="space-y-3.5 ${!activeShift ? 'opacity-50 pointer-events-none' : ''}">
             <div>
               <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Kategori Biaya</label>
               <select id="exp-category" class="w-full rounded-2xl bg-[#F2F3F5] px-3.5 py-3 text-sm font-semibold text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40">
@@ -430,7 +440,10 @@ window.OptikCloud.BranchView = {
               </div>
               <div class="relative">
                 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-extrabold text-[#7A828E]">Rp</span>
-                <input id="exp-amount" type="text" inputmode="numeric" required placeholder="50.000" class="w-full rounded-2xl bg-[#F2F3F5] pl-11 pr-4 py-3 text-base font-extrabold text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition" />
+                <input id="exp-amount" type="text" inputmode="numeric" required ${availableCash <= 0 ? 'disabled' : ''} placeholder="${availableCash > 0 ? '50.000' : 'Kas kosong (Rp 0)'}" class="w-full rounded-2xl bg-[#F2F3F5] pl-11 pr-4 py-3 text-base font-extrabold text-[#111315] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition" />
+              </div>
+              <div id="exp-limit-warning" class="${availableCash <= 0 && activeShift ? '' : 'hidden'} text-[11px] font-bold text-rose-600 mt-1.5 ml-1">
+                ${availableCash <= 0 ? 'Kas cabang saat ini Rp 0. Tidak dapat mencatat pengeluaran.' : ''}
               </div>
               <div class="flex flex-wrap gap-1.5 mt-2">
                 ${[
@@ -461,7 +474,7 @@ window.OptikCloud.BranchView = {
               <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Keterangan <span class="font-medium text-[#9CA3AF]">(Opsional)</span></label>
               <textarea id="exp-notes" rows="2" placeholder="Contoh: Setor tunai / bayar listrik" class="w-full rounded-2xl bg-[#F2F3F5] px-4 py-3 text-sm text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition"></textarea>
             </div>
-            <button type="submit" class="tactile-btn btn-indigo w-full py-3.5 rounded-full font-bold text-sm flex items-center justify-center gap-2">
+            <button type="submit" id="btn-submit-exp" ${availableCash <= 0 ? 'disabled' : ''} class="tactile-btn btn-indigo disabled:opacity-45 disabled:pointer-events-none w-full py-3.5 rounded-full font-bold text-sm flex items-center justify-center gap-2">
               <i data-lucide="receipt" class="w-4 h-4"></i>
               <span>Simpan Pengeluaran</span>
             </button>
@@ -740,17 +753,40 @@ window.OptikCloud.BranchView = {
       });
     }
 
+    const expForm = document.getElementById('expense-form');
     const expAmtEl = document.getElementById('exp-amount');
+    const expWarnEl = document.getElementById('exp-limit-warning');
+    const maxBranchCash = Number(expForm?.dataset.maxCash || 0);
+
+    const clampBranchExpense = (rawVal) => {
+      if (!expAmtEl) return 0;
+      const parsed = Utils.parseMoney(rawVal);
+      if (parsed > maxBranchCash) {
+        expAmtEl.value = maxBranchCash > 0 ? Utils.formatMoneyInput(maxBranchCash) : '';
+        if (expWarnEl) {
+          expWarnEl.textContent = `Nominal tidak boleh melebihi kas cabang (${Utils.formatRupiah(maxBranchCash)}).`;
+          expWarnEl.classList.remove('hidden');
+        }
+        Motion.shakeElement(expAmtEl);
+        return maxBranchCash;
+      }
+      expAmtEl.value = Utils.formatMoneyInput(parsed);
+      if (expWarnEl && maxBranchCash > 0) {
+        expWarnEl.classList.add('hidden');
+      }
+      return parsed;
+    };
+
     if (expAmtEl) {
       expAmtEl.addEventListener('input', () => {
-        expAmtEl.value = Utils.formatMoneyInput(expAmtEl.value);
+        clampBranchExpense(expAmtEl.value);
       });
     }
     document.querySelectorAll('[data-add-exp]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (!expAmtEl) return;
+        if (!expAmtEl || maxBranchCash <= 0) return;
         const next = Utils.parseMoney(expAmtEl.value) + Number(btn.dataset.addExp);
-        expAmtEl.value = Utils.formatMoneyInput(next);
+        clampBranchExpense(next);
         Motion.pulseElement(expAmtEl);
       });
     });
@@ -758,6 +794,7 @@ window.OptikCloud.BranchView = {
     if (resetExpBtn && expAmtEl) {
       resetExpBtn.addEventListener('click', () => {
         expAmtEl.value = '';
+        if (expWarnEl && maxBranchCash > 0) expWarnEl.classList.add('hidden');
         expAmtEl.focus();
       });
     }
@@ -778,7 +815,6 @@ window.OptikCloud.BranchView = {
       });
     }
 
-    const expForm = document.getElementById('expense-form');
     if (expForm) {
       expForm.addEventListener('submit', (e) => {
         e.preventDefault();
