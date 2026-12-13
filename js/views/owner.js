@@ -794,13 +794,18 @@ window.OptikCloud.OwnerView = {
                         }">${sh.status}</span>
                       </td>
                       <td class="py-3.5 pl-3 text-right whitespace-nowrap">
-                        ${
-                          isClosed
-                            ? `<button type="button" data-audit-shift="${sh.id}" class="tactile-btn btn-indigo px-3.5 py-1.5 rounded-full text-xs font-bold">
-                                Audit
-                              </button>`
-                            : '<span class="text-xs text-[#9CA3AF]">-</span>'
-                        }
+                        <div class="inline-flex items-center justify-end gap-1.5">
+                          ${
+                            isClosed
+                              ? `<button type="button" data-audit-shift="${sh.id}" class="tactile-btn btn-indigo px-3.5 py-1.5 rounded-full text-xs font-bold">
+                                  Audit
+                                </button>`
+                              : ''
+                          }
+                          <button type="button" data-delete-shift="${sh.id}" title="Hapus Riwayat Shift" aria-label="Hapus Riwayat Shift" class="tactile-btn w-8 h-8 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 inline-flex items-center justify-center transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   `;
@@ -1814,6 +1819,19 @@ window.OptikCloud.OwnerView = {
     document.querySelectorAll('[data-audit-shift]').forEach((btn) => {
       btn.addEventListener('click', () => {
         App.openModal('audit-shift', { shiftId: btn.dataset.auditShift });
+      });
+    });
+
+    document.querySelectorAll('[data-delete-shift]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sh = Store.getState().shifts.find((s) => s.id === btn.dataset.deleteShift);
+        if (!sh) return;
+        const branch = Store.getBranchById(sh.branchId);
+        App.openModal('confirm-delete', {
+          kind: 'shift',
+          id: sh.id,
+          label: `riwayat audit shift ${branch?.name || 'Cabang'} (${sh.staffName} • ${Utils.formatDateTime(sh.openedAt)})`,
+        });
       });
     });
 

@@ -1082,6 +1082,20 @@ window.OptikCloud = window.OptikCloud || {};
       return { ok: true, shift };
     },
 
+    deleteShiftByOwner(shiftId) {
+      const user = this.getCurrentUser();
+      if (!user || user.role !== 'owner_mitra') {
+        return { ok: false, error: 'Hanya Owner yang dapat menghapus riwayat audit shift.' };
+      }
+      const target = state.shifts.find((s) => s.id === shiftId);
+      if (!target) return { ok: false, error: 'Riwayat shift tidak ditemukan.' };
+
+      state.shifts = state.shifts.filter((s) => s.id !== shiftId);
+      state.auditLogs = state.auditLogs.filter((a) => a.shiftId !== shiftId);
+      saveState();
+      return { ok: true };
+    },
+
     setBranchVariance(branchId, { newVariance = 0, reason = '' }) {
       const user = this.getCurrentUser();
       if (!user || user.role !== 'owner_mitra') {

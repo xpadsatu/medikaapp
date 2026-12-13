@@ -1502,6 +1502,14 @@ window.OptikCloud.App = {
           } else {
             Utils.showToast(res.error, 'error');
           }
+        } else if (this.modal.payload.kind === 'shift') {
+          const res = Store.deleteShiftByOwner(this.modal.payload.id);
+          if (res.ok) {
+            Utils.showToast('Riwayat audit shift berhasil dihapus.', 'info');
+            this.closeModal();
+          } else {
+            Utils.showToast(res.error, 'error');
+          }
         } else if (this.modal.payload.kind === 'clear-financial') {
           const res = Store.clearAllFinancialData();
           if (res.ok) {
