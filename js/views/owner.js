@@ -1,13 +1,16 @@
 window.OptikCloud = window.OptikCloud || {};
 
 window.OptikCloud.OwnerView = {
-  activeTab: 'overview', // 'overview' | 'audit' | 'dp' | 'management'
+  activeTab: 'overview', // 'overview' | 'owner_cash' | 'audit' | 'dp' | 'management'
   chartRange: '1W', // '1W' | '1M' | '3M' | '6M' | '1Y'
   chartYear: new Date().getFullYear(),
   selectedChartIdx: null,
   isHeroFlipped: false,
   justFlipped: false,
   txTypeFilter: 'ALL', // 'ALL' | 'INCOME' | 'EXPENSE'
+  ownerTxMode: 'EXPENSE', // 'EXPENSE' | 'INCOME'
+  ownerCashFilter: 'ALL', // 'ALL' | 'INCOME' | 'EXPENSE'
+  ownerCashMonth: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`, // 'YYYY-MM' | 'ALL'
   showBranchFilterBar: false,
   justRevealedFilterBar: false,
 
@@ -18,6 +21,22 @@ window.OptikCloud.OwnerView = {
       return `
         <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-12 space-y-5">
           ${this.renderManagementTab()}
+        </div>
+      `;
+    }
+
+    if (this.activeTab === 'monthly_recap') {
+      return `
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-12 space-y-5">
+          ${this.renderMonthlyRecapCard()}
+        </div>
+      `;
+    }
+
+    if (this.activeTab === 'owner_cash') {
+      return `
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-28 space-y-5">
+          ${this.renderOwnerCashTab(user)}
         </div>
       `;
     }
@@ -263,28 +282,39 @@ window.OptikCloud.OwnerView = {
             <p class="text-xs text-[#7A828E]">Menampilkan daftar transaksi dari <strong class="text-[#111315]">${Utils.escapeHtml(scopeLabel)}</strong>. <span class="text-[#256D49] font-semibold">Tekan lama transaksi untuk ubah/hapus.</span></p>
           </div>
 
-          <!-- Filter Pills -->
-          <div class="flex items-center gap-1.5 bg-[#F2F3F5] p-1 rounded-full self-start sm:self-auto">
-            ${[
-              { id: 'ALL', label: `Semua (${scopedTxs.length})` },
-              { id: 'INCOME', label: `Pemasukan (${incomeTxs.length})` },
-              { id: 'EXPENSE', label: `Pengeluaran (${expenseTxs.length})` },
-            ]
-              .map((tab) => {
-                const active = this.txTypeFilter === tab.id;
-                return `
-                  <button
-                    type="button"
-                    data-owner-tx-filter="${tab.id}"
-                    class="tactile-btn px-3 py-1.5 rounded-full text-xs font-bold transition ${
-                      active ? 'bg-[#111315] text-white shadow-xs' : 'text-[#7A828E] hover:text-[#111315]'
-                    }"
-                  >
-                    ${tab.label}
-                  </button>
-                `;
-              })
-              .join('')}
+          <div class="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+            <button
+              type="button"
+              data-owner-tab="owner_cash"
+              class="tactile-btn btn-indigo px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5"
+            >
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Catat Owner</span>
+            </button>
+
+            <!-- Filter Pills -->
+            <div class="flex items-center gap-1.5 bg-[#F2F3F5] p-1 rounded-full">
+              ${[
+                { id: 'ALL', label: `Semua (${scopedTxs.length})` },
+                { id: 'INCOME', label: `Pemasukan (${incomeTxs.length})` },
+                { id: 'EXPENSE', label: `Pengeluaran (${expenseTxs.length})` },
+              ]
+                .map((tab) => {
+                  const active = this.txTypeFilter === tab.id;
+                  return `
+                    <button
+                      type="button"
+                      data-owner-tx-filter="${tab.id}"
+                      class="tactile-btn px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                        active ? 'bg-[#111315] text-white shadow-xs' : 'text-[#7A828E] hover:text-[#111315]'
+                      }"
+                    >
+                      ${tab.label}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
           </div>
         </div>
 
@@ -307,13 +337,23 @@ window.OptikCloud.OwnerView = {
             : `<div class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
                 ${visibleTxs
                   .map((tx) => {
-                    const branch = Store.getBranchById(tx.branchId);
+                    const isOwnerScope = tx.branchId === 'OWNER';
+                    const branch = isOwnerScope ? null : Store.getBranchById(tx.branchId);
                     const isIncome = tx.type === 'INCOME';
                     const isDp = isIncome && tx.paymentStatus === 'DP / Uang Muka';
                     const paid = isIncome
                       ? (Number(tx.paidAmount) || 0) + (Number(tx.settlementAmount) || 0)
                       : Number(tx.totalAmount) || 0;
                     const rem = isDp ? Math.max(0, (Number(tx.totalAmount) || 0) - paid) : 0;
+                    const badgeLabel = isOwnerScope ? 'OWNER' : branch?.code || 'CBG';
+                    const badgeClass = isOwnerScope
+                      ? 'bg-[#111315] text-white'
+                      : 'bg-white text-[#256D49]';
+                    const titleText = isIncome
+                      ? tx.isOwnerTx || isOwnerScope
+                        ? Utils.escapeHtml(tx.category || tx.customerName)
+                        : `Nota: ${Utils.escapeHtml(tx.customerName)}`
+                      : Utils.escapeHtml(tx.category);
 
                     return `
                       <div data-longpress-tx="${tx.id}" class="anim-item bg-[#F2F3F5] hover:bg-[#E8F6EE]/60 rounded-2xl p-3.5 flex items-start justify-between gap-3 select-none cursor-pointer transition">
@@ -325,16 +365,18 @@ window.OptikCloud.OwnerView = {
                           </div>
                           <div class="min-w-0">
                             <div class="flex items-center gap-1.5 flex-wrap">
-                              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white text-[#256D49]">${Utils.escapeHtml(branch?.code || 'CBG')}</span>
+                              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${badgeClass}">${Utils.escapeHtml(badgeLabel)}</span>
                               <span class="text-sm font-extrabold text-[#111315] truncate">
-                                ${isIncome ? `Nota: ${Utils.escapeHtml(tx.customerName)}` : Utils.escapeHtml(tx.category)}
+                                ${titleText}
                               </span>
                               ${
                                 isIncome
                                   ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${
                                       isDp ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'
-                                    }">${Utils.escapeHtml(tx.paymentStatus)}</span>`
-                                  : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">Pengeluaran</span>'
+                                    }">${tx.isOwnerTx || isOwnerScope ? 'Pemasukan Owner' : Utils.escapeHtml(tx.paymentStatus)}</span>`
+                                  : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">${
+                                      tx.isOwnerTx || isOwnerScope ? 'Pengeluaran Owner' : 'Pengeluaran'
+                                    }</span>`
                               }
                             </div>
                             ${tx.notes ? `<p class="text-xs text-[#7A828E] mt-0.5">${Utils.escapeHtml(tx.notes)}</p>` : ''}
@@ -812,6 +854,397 @@ window.OptikCloud.OwnerView = {
     `;
   },
 
+  renderOwnerCashTab(user) {
+    const { Store, Utils, Constants } = window.OptikCloud;
+    const state = Store.getState();
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const selectedMonth = this.ownerCashMonth || currentMonthKey;
+    const summary = Store.getOwnerCashflowSummary(selectedMonth);
+    const monthlyReports = Store.getOwnerMonthlyReports();
+    const activeBranches = state.branches.filter((b) => b.isActive);
+    const isExpense = this.ownerTxMode === 'EXPENSE';
+
+    const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const formatMonthKey = (mk) => {
+      if (!mk || mk === 'ALL') return 'Semua Bulan';
+      const [yr, mo] = mk.split('-').map(Number);
+      return `${monthNames[mo - 1] || mo} ${yr}`;
+    };
+    const isAllMonths = selectedMonth === 'ALL';
+    const isCurrentMonth = selectedMonth === currentMonthKey;
+
+    const incomeCats = Constants.OWNER_INCOME_CATEGORIES || ['Setoran Cabang', 'Modal Masuk', 'Custom'];
+    const mergedExpCats = [];
+    [...(Constants.OWNER_EXPENSE_CATEGORIES || []), ...(Store.getExpenseCategories() || [])].forEach((c) => {
+      if (c && c !== 'Custom' && !mergedExpCats.includes(c)) mergedExpCats.push(c);
+    });
+    mergedExpCats.push('Custom');
+    const categories = isExpense ? mergedExpCats : incomeCats;
+
+    const allOwnerTxs = summary.transactions;
+    const incomeTxs = allOwnerTxs.filter((t) => t.type === 'INCOME');
+    const expenseTxs = allOwnerTxs.filter((t) => t.type === 'EXPENSE');
+    const visibleTxs =
+      this.ownerCashFilter === 'INCOME'
+        ? incomeTxs
+        : this.ownerCashFilter === 'EXPENSE'
+        ? expenseTxs
+        : allOwnerTxs;
+
+    return `
+      <!-- Hero Card: Saldo Kas Owner -->
+      <div class="anim-hero hero-indigo rounded-[28px] p-5 sm:p-6 text-white relative overflow-hidden">
+        <div class="pointer-events-none absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/10 blur-2xl"></div>
+        <div class="relative z-10 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div class="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-white/20 text-white mb-1.5">
+                <i data-lucide="wallet" class="w-3 h-3"></i>
+                <span>Kas Owner • ${Utils.escapeHtml(formatMonthKey(selectedMonth))}</span>
+              </div>
+              <div class="text-xs text-white/75 font-medium">Saldo Bersih Kas Owner</div>
+              <div class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5" data-count-rupiah="${summary.netBalance}">
+                ${Utils.formatRupiah(summary.netBalance)}
+              </div>
+            </div>
+            <div class="flex flex-col items-end gap-1.5">
+              <div class="flex items-center gap-1 bg-white/15 backdrop-blur-md p-1 rounded-full">
+                ${
+                  !isAllMonths
+                    ? `<button type="button" data-owner-month-step="-1" title="Bulan Sebelumnya" class="tactile-btn w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition">
+                        <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+                      </button>`
+                    : ''
+                }
+                <button type="button" data-owner-month-select="${isAllMonths ? currentMonthKey : 'ALL'}" class="tactile-btn px-2.5 h-7 rounded-full text-[11px] font-extrabold text-white hover:bg-white/20 transition">
+                  ${isAllMonths ? 'Semua Bulan' : Utils.escapeHtml(formatMonthKey(selectedMonth))}
+                </button>
+                ${
+                  !isAllMonths
+                    ? `<button type="button" data-owner-month-step="1" title="Bulan Berikutnya" ${
+                        isCurrentMonth ? 'disabled' : ''
+                      } class="tactile-btn w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 disabled:opacity-35 disabled:pointer-events-none text-white flex items-center justify-center transition">
+                        <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                      </button>`
+                    : ''
+                }
+              </div>
+              <span class="text-[10px] text-white/80">
+                Tunai: ${Utils.formatRupiah(summary.cashBalance)} • Non-Tunai: ${Utils.formatRupiah(summary.nonCashBalance)}
+              </span>
+            </div>
+          </div>
+
+          <div class="bg-white/15 backdrop-blur-md rounded-2xl px-4 py-3 grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <span class="text-white/70 block text-[11px]">Pengeluaran</span>
+              <span class="font-extrabold text-sm sm:text-base text-rose-200">-${Utils.formatRupiah(summary.totalExpense)}</span>
+            </div>
+            <div class="border-l border-white/15 pl-3">
+              <span class="text-white/70 block text-[11px]">Pemasukan</span>
+              <span class="font-extrabold text-sm sm:text-base text-emerald-200">+${Utils.formatRupiah(summary.totalIncome)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Form + Riwayat Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Form Catat Pemasukan & Pengeluaran Owner -->
+        <div class="lg:col-span-5 soft-card p-5 sm:p-6 anim-card space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-[#111315]">Catat Kas Owner</h3>
+              <p class="text-xs text-[#7A828E]">Pemasukan atau pengeluaran langsung oleh Owner.</p>
+            </div>
+          </div>
+
+          <!-- Segmented Toggle Pengeluaran / Pemasukan -->
+          <div class="grid grid-cols-2 gap-2 bg-[#F2F3F5] p-1.5 rounded-full">
+            <button
+              type="button"
+              data-owner-tx-mode="EXPENSE"
+              class="tactile-btn py-2.5 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
+                isExpense ? 'bg-rose-600 text-white shadow-xs' : 'text-[#7A828E] hover:text-[#111315]'
+              }"
+            >
+              <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+              <span>Pengeluaran</span>
+            </button>
+            <button
+              type="button"
+              data-owner-tx-mode="INCOME"
+              class="tactile-btn py-2.5 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
+                !isExpense ? 'bg-emerald-600 text-white shadow-xs' : 'text-[#7A828E] hover:text-[#111315]'
+              }"
+            >
+              <i data-lucide="arrow-down-left" class="w-3.5 h-3.5"></i>
+              <span>Pemasukan</span>
+            </button>
+          </div>
+
+          <form id="owner-cash-form" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Alokasi Kas</label>
+                <select id="owner-tx-branch" class="w-full rounded-2xl bg-[#F2F3F5] px-3.5 py-3 text-sm font-semibold text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition">
+                  <option value="OWNER">Kas Owner (Pusat)</option>
+                  ${activeBranches
+                    .map(
+                      (b) =>
+                        `<option value="${b.id}">${Utils.escapeHtml(b.code)} - ${Utils.escapeHtml(b.name.split('-')[0].trim())}</option>`
+                    )
+                    .join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Metode Bayar</label>
+                <select id="owner-tx-method" class="w-full rounded-2xl bg-[#F2F3F5] px-3.5 py-3 text-sm font-semibold text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition">
+                  ${(Constants.PAYMENT_METHODS || ['Tunai', 'QRIS', 'Transfer'])
+                    .map((m) => `<option value="${m}">${m}</option>`)
+                    .join('')}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">
+                ${isExpense ? 'Kategori Pengeluaran' : 'Kategori Pemasukan'}
+              </label>
+              <select id="owner-tx-category" class="w-full rounded-2xl bg-[#F2F3F5] px-3.5 py-3 text-sm font-semibold text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition">
+                ${categories.map((c) => `<option value="${Utils.escapeHtml(c)}">${Utils.escapeHtml(c)}</option>`).join('')}
+              </select>
+            </div>
+
+            <div id="owner-tx-custom-cat-wrap" class="hidden">
+              <label class="block text-xs font-bold text-[#256D49] mb-1.5 ml-1">Nama Kategori Custom</label>
+              <input id="owner-tx-custom-cat" type="text" placeholder="Contoh: Bonus / Refund Supplier / Lainnya" class="w-full rounded-2xl bg-[#E8F6EE]/60 px-4 py-3 text-sm font-semibold text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5 px-1">
+                <label class="block text-xs font-bold text-[#7A828E]">Nominal ${isExpense ? 'Pengeluaran' : 'Pemasukan'}</label>
+                <button type="button" id="btn-reset-owner-tx" class="text-[11px] font-bold text-[#7A828E] hover:text-rose-500 transition">Reset</button>
+              </div>
+              <div class="relative">
+                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-extrabold text-[#7A828E]">Rp</span>
+                <input id="owner-tx-amount" type="text" inputmode="numeric" required placeholder="500.000" class="w-full rounded-2xl bg-[#F2F3F5] pl-11 pr-4 py-3 text-lg font-extrabold text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition" />
+              </div>
+              <div class="flex flex-wrap gap-1.5 mt-2.5">
+                ${[
+                  { label: '+50rb', val: 50000 },
+                  { label: '+100rb', val: 100000 },
+                  { label: '+250rb', val: 250000 },
+                  { label: '+500rb', val: 500000 },
+                  { label: '+1jt', val: 1000000 },
+                ]
+                  .map(
+                    (chip) => `
+                  <button type="button" data-add-owner-amt="${chip.val}" class="tactile-btn px-3 py-1.5 rounded-full ${
+                      isExpense
+                        ? 'bg-rose-50 hover:bg-rose-500 hover:text-white text-rose-600'
+                        : 'bg-[#E8F6EE] hover:bg-[#3E8E63] hover:text-white text-[#256D49]'
+                    } text-xs font-bold transition">
+                    ${chip.label}
+                  </button>
+                `
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Keterangan <span class="font-medium text-[#9CA3AF]">(Opsional)</span></label>
+              <textarea id="owner-tx-notes" rows="2" placeholder="${
+                isExpense ? 'Contoh: Bayar supplier frame batch Maret' : 'Contoh: Setoran tunai mingguan Cabang Pusat'
+              }" class="w-full rounded-2xl bg-[#F2F3F5] px-4 py-3 text-sm text-[#111315] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/40 focus:bg-white transition"></textarea>
+            </div>
+
+            <button
+              type="submit"
+              class="tactile-btn w-full py-3.5 rounded-full font-bold text-sm text-white flex items-center justify-center gap-2 transition ${
+                isExpense ? 'bg-rose-600 hover:bg-rose-700' : 'btn-indigo'
+              }"
+            >
+              <i data-lucide="check-circle" class="w-4 h-4"></i>
+              <span>Simpan ${isExpense ? 'Pengeluaran' : 'Pemasukan'} Owner</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Riwayat Pemasukan & Pengeluaran Owner -->
+        <div class="lg:col-span-7 soft-card p-5 sm:p-6 anim-card space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-extrabold text-[#111315]">Riwayat Kas Owner</h3>
+              <p class="text-xs text-[#7A828E]">QRIS/Transfer & Setor Tunai cabang masuk otomatis. Tekan lama item untuk ubah/hapus.</p>
+            </div>
+
+            <div class="flex items-center gap-1.5 bg-[#F2F3F5] p-1 rounded-full self-start sm:self-auto">
+              ${[
+                { id: 'ALL', label: `Semua (${allOwnerTxs.length})` },
+                { id: 'INCOME', label: `Masuk (${incomeTxs.length})` },
+                { id: 'EXPENSE', label: `Keluar (${expenseTxs.length})` },
+              ]
+                .map((tab) => {
+                  const active = this.ownerCashFilter === tab.id;
+                  return `
+                    <button
+                      type="button"
+                      data-owner-cash-filter="${tab.id}"
+                      class="tactile-btn px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                        active ? 'bg-[#111315] text-white shadow-xs' : 'text-[#7A828E] hover:text-[#111315]'
+                      }"
+                    >
+                      ${tab.label}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          ${
+            visibleTxs.length === 0
+              ? `<div class="py-12 text-center space-y-2">
+                  <div class="w-12 h-12 rounded-2xl bg-[#E8F6EE] text-[#256D49] mx-auto flex items-center justify-center">
+                    <i data-lucide="wallet" class="w-6 h-6"></i>
+                  </div>
+                  <div class="text-sm font-extrabold text-[#111315]">Belum Ada Transaksi Owner</div>
+                  <p class="text-xs text-[#7A828E]">Catat pemasukan atau pengeluaran Owner melalui formulir di samping.</p>
+                </div>`
+              : `<div class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+                  ${visibleTxs
+                    .map((entry) => {
+                      const isInc = entry.type === 'INCOME';
+                      const isOwnerScope = entry.branchId === 'OWNER';
+                      const branch = isOwnerScope ? null : Store.getBranchById(entry.branchId);
+                      const amt = Number(entry.amount) || 0;
+
+                      let sourceBadge = '';
+                      if (entry.source === 'AUTO_NONCASH') {
+                        sourceBadge = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">Auto • ${Utils.escapeHtml(entry.paymentMethod)}</span>`;
+                      } else if (entry.source === 'AUTO_SETOR') {
+                        sourceBadge = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Auto • Setor Tunai</span>`;
+                      } else {
+                        sourceBadge = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          isInc ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                        }">${isInc ? 'Pemasukan' : 'Pengeluaran'}</span>`;
+                      }
+
+                      return `
+                        <div data-longpress-tx="${entry.txId}" class="anim-item bg-[#F2F3F5] hover:bg-[#E8F6EE]/60 rounded-2xl p-3.5 flex items-start justify-between gap-3 select-none cursor-pointer transition">
+                          <div class="flex items-start gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-2xl shrink-0 flex items-center justify-center ${
+                              isInc ? 'bg-emerald-100/80 text-emerald-700' : 'bg-rose-100/80 text-rose-600'
+                            }">
+                              <i data-lucide="${isInc ? 'arrow-down-left' : 'arrow-up-right'}" class="w-4 h-4"></i>
+                            </div>
+                            <div class="min-w-0">
+                              <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                                  isOwnerScope ? 'bg-[#111315] text-white' : 'bg-white text-[#256D49]'
+                                }">${isOwnerScope ? 'OWNER' : Utils.escapeHtml(branch?.code || 'CBG')}</span>
+                                <span class="text-sm font-extrabold text-[#111315] truncate">${Utils.escapeHtml(entry.category)}</span>
+                                ${sourceBadge}
+                              </div>
+                              ${entry.notes ? `<p class="text-xs text-[#7A828E] mt-0.5">${Utils.escapeHtml(entry.notes)}</p>` : ''}
+                              <div class="text-[11px] text-[#9CA3AF] mt-1">
+                                ${Utils.escapeHtml(entry.paymentMethod)} • ${Utils.escapeHtml(entry.createdBy)} • ${Utils.formatDateTime(entry.createdAt)}
+                              </div>
+                            </div>
+                          </div>
+                          <div class="text-right shrink-0">
+                            <div class="text-sm font-extrabold ${isInc ? 'text-emerald-700' : 'text-rose-600'}">
+                              ${isInc ? '+' : '-'}${Utils.formatRupiah(amt)}
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </div>`
+          }
+        </div>
+      </div>
+    `;
+  },
+
+  renderMonthlyRecapCard() {
+    const { Store, Utils } = window.OptikCloud;
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const selectedMonth = this.ownerCashMonth || currentMonthKey;
+    const isAllMonths = selectedMonth === 'ALL';
+    const monthlyReports = Store.getOwnerMonthlyReports();
+
+    return `
+      <div class="anim-card soft-card p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-[#E8F6EE] text-[#256D49] flex items-center justify-center shrink-0">
+              <i data-lucide="calendar-range" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h3 class="text-base font-extrabold text-[#111315]">Rekap Bulanan Kas Owner</h3>
+              <p class="text-xs text-[#7A828E]">Data pemasukan & pengeluaran otomatis tersimpan tiap bulan. Ketuk bulan untuk melihat rinciannya.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-owner-month-pick="ALL"
+            class="tactile-btn px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
+              isAllMonths ? 'bg-[#111315] text-white' : 'bg-[#F2F3F5] text-[#7A828E] hover:text-[#111315]'
+            }"
+          >
+            Semua Bulan
+          </button>
+        </div>
+
+        ${
+          monthlyReports.length === 0
+            ? `<div class="py-8 text-center text-xs text-[#7A828E]">Belum ada rekap bulanan yang tersimpan.</div>`
+            : `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                ${monthlyReports
+                  .map((rep) => {
+                    const isSelected = selectedMonth === rep.monthKey;
+                    return `
+                      <button
+                        type="button"
+                        data-owner-month-pick="${rep.monthKey}"
+                        class="tactile-btn text-left rounded-2xl p-4 transition border ${
+                          isSelected
+                            ? 'bg-[#E8F6EE]/80 border-[#3E8E63]/50 ring-2 ring-[#3E8E63]/20'
+                            : 'bg-[#F2F3F5] hover:bg-[#E8F6EE]/50 border-transparent'
+                        }"
+                      >
+                        <div class="flex items-center justify-between gap-2 mb-2.5">
+                          <span class="text-sm font-extrabold text-[#111315]">${Utils.escapeHtml(rep.label)}</span>
+                          <span class="text-[11px] font-extrabold ${rep.netBalance >= 0 ? 'text-[#256D49]' : 'text-rose-600'}">
+                            ${Utils.formatRupiah(rep.netBalance)}
+                          </span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-xs">
+                          <div class="bg-white/80 rounded-xl px-2.5 py-2">
+                            <span class="text-[10px] font-bold text-[#7A828E] block">Pengeluaran</span>
+                            <span class="font-extrabold text-rose-600">-${Utils.formatRupiah(rep.totalExpense)}</span>
+                          </div>
+                          <div class="bg-white/80 rounded-xl px-2.5 py-2">
+                            <span class="text-[10px] font-bold text-[#7A828E] block">Pemasukan</span>
+                            <span class="font-extrabold text-emerald-700">+${Utils.formatRupiah(rep.totalIncome)}</span>
+                          </div>
+                        </div>
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </div>`
+        }
+      </div>
+    `;
+  },
+
   renderManagementTab() {
     const { Store, Utils } = window.OptikCloud;
     const state = Store.getState();
@@ -820,7 +1253,10 @@ window.OptikCloud.OwnerView = {
     const staffs = state.users.filter((u) => u.role === 'staf_cabang');
 
     return `
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="space-y-5">
+        ${this.renderMonthlyRecapCard()}
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div class="lg:col-span-7 space-y-5">
           <!-- Manajemen Akun Owner (Owner 1, Owner 2, dst.) -->
           <div class="anim-card soft-card p-5 sm:p-6 space-y-4">
@@ -961,6 +1397,7 @@ window.OptikCloud.OwnerView = {
             </button>
           </div>
         </div>
+      </div>
       </div>
     `;
   },
@@ -1137,6 +1574,124 @@ window.OptikCloud.OwnerView = {
         App.render({ fromSync: true });
       });
     });
+
+    // Owner Cashflow Tab Controls
+    document.querySelectorAll('[data-owner-tx-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = btn.dataset.ownerTxMode;
+        if (this.ownerTxMode !== nextMode) {
+          this.ownerTxMode = nextMode;
+          App.render({ fromSync: true });
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-owner-cash-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.ownerCashFilter = btn.dataset.ownerCashFilter;
+        App.render({ fromSync: true });
+      });
+    });
+
+    document.querySelectorAll('[data-owner-month-select]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.ownerCashMonth = btn.dataset.ownerMonthSelect;
+        App.render({ fromSync: true });
+      });
+    });
+
+    document.querySelectorAll('[data-owner-month-pick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.ownerCashMonth = btn.dataset.ownerMonthPick;
+        this.activeTab = 'owner_cash';
+        App.render();
+      });
+    });
+
+    document.querySelectorAll('[data-owner-month-step]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const step = Number(btn.dataset.ownerMonthStep);
+        const now = new Date();
+        const curKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const activeKey = this.ownerCashMonth && this.ownerCashMonth !== 'ALL' ? this.ownerCashMonth : curKey;
+        const [yr, mo] = activeKey.split('-').map(Number);
+        const nextDate = new Date(yr, mo - 1 + step, 1);
+        const nextKey = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`;
+        if (nextKey <= curKey) {
+          this.ownerCashMonth = nextKey;
+          App.render({ fromSync: true });
+        }
+      });
+    });
+
+    const ownerCashForm = document.getElementById('owner-cash-form');
+    if (ownerCashForm) {
+      const amtEl = document.getElementById('owner-tx-amount');
+      const catEl = document.getElementById('owner-tx-category');
+      const customWrap = document.getElementById('owner-tx-custom-cat-wrap');
+      const customInput = document.getElementById('owner-tx-custom-cat');
+
+      if (amtEl) {
+        amtEl.addEventListener('input', () => {
+          amtEl.value = Utils.formatMoneyInput(amtEl.value);
+        });
+      }
+
+      document.querySelectorAll('[data-add-owner-amt]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!amtEl) return;
+          const next = Utils.parseMoney(amtEl.value) + Number(btn.dataset.addOwnerAmt);
+          amtEl.value = Utils.formatMoneyInput(next);
+          window.OptikCloud.Motion?.pulseElement(amtEl);
+        });
+      });
+
+      const resetAmtBtn = document.getElementById('btn-reset-owner-tx');
+      if (resetAmtBtn && amtEl) {
+        resetAmtBtn.addEventListener('click', () => {
+          amtEl.value = '';
+          amtEl.focus();
+        });
+      }
+
+      if (catEl && customWrap) {
+        const syncCustom = () => {
+          const isCustom = catEl.value === 'Custom';
+          customWrap.classList.toggle('hidden', !isCustom);
+          if (customInput) customInput.required = isCustom;
+        };
+        catEl.addEventListener('change', syncCustom);
+        syncCustom();
+      }
+
+      ownerCashForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const selCat = catEl ? catEl.value : '';
+        const customCat = (customInput?.value || '').trim();
+        if (selCat === 'Custom' && !customCat) {
+          Utils.showToast('Tulis nama kategori custom terlebih dahulu.', 'error');
+          return;
+        }
+        const res = Store.addOwnerTransaction({
+          type: this.ownerTxMode,
+          targetBranchId: document.getElementById('owner-tx-branch')?.value || 'OWNER',
+          paymentMethod: document.getElementById('owner-tx-method')?.value || 'Tunai',
+          category: selCat === 'Custom' ? customCat : selCat,
+          totalAmount: Utils.parseMoney(amtEl?.value),
+          notes: document.getElementById('owner-tx-notes')?.value || '',
+        });
+        if (res.ok) {
+          Utils.showToast(
+            this.ownerTxMode === 'EXPENSE'
+              ? 'Pengeluaran Owner berhasil dicatat.'
+              : 'Pemasukan Owner berhasil dicatat.'
+          );
+          App.render();
+        } else {
+          Utils.showToast(res.error, 'error');
+        }
+      });
+    }
 
     // Long-press (500ms) pada transaksi untuk membuka menu Ubah / Hapus
     document.querySelectorAll('[data-longpress-tx]').forEach((row) => {

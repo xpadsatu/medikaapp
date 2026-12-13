@@ -4,6 +4,22 @@ window.OptikCloud.Constants = {
   INCOME_CATEGORIES: [
     'Penjualan Optik',
   ],
+  OWNER_INCOME_CATEGORIES: [
+    'Setoran Cabang',
+    'Modal Masuk',
+    'Penjualan Langsung',
+    'Bagi Hasil / Dividen',
+    'Custom',
+  ],
+  OWNER_EXPENSE_CATEGORIES: [
+    'Pembelian Stok Frame/Lensa',
+    'Gaji Karyawan',
+    'Sewa Tempat',
+    'Listrik & Internet',
+    'Operasional Pusat',
+    'Prive / Pengambilan Owner',
+    'Custom',
+  ],
   EXPENSE_CATEGORIES: [
     'Setor Tunai',
     'Pembayaran',
@@ -110,6 +126,7 @@ window.OptikCloud.SeedData = function () {
     shifts: [],
     transactions: [],
     auditLogs: [],
+    ownerMonthlyReports: [],
     expenseCategories: [
       { id: 'cat-setor', name: 'Setor Tunai' },
       { id: 'cat-bayar', name: 'Pembayaran' },

@@ -33,6 +33,9 @@ window.OptikCloud = window.OptikCloud || {};
           if (!Array.isArray(parsed.expenseCategories) || parsed.expenseCategories.length === 0) {
             parsed.expenseCategories = SeedData().expenseCategories;
           }
+          if (!Array.isArray(parsed.ownerMonthlyReports)) {
+            parsed.ownerMonthlyReports = [];
+          }
           return parsed;
         }
       }
@@ -68,7 +71,179 @@ window.OptikCloud = window.OptikCloud || {};
     }, 120);
   }
 
+  function getMonthKeyFromIso(iso) {
+    const d = iso ? new Date(iso) : new Date();
+    if (isNaN(d.getTime())) return '';
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function formatMonthLabel(monthKey) {
+    const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const parts = String(monthKey || '').split('-');
+    if (parts.length !== 2) return monthKey || '-';
+    const yr = Number(parts[0]);
+    const mo = Number(parts[1]);
+    return `${months[mo - 1] || parts[1]} ${yr}`;
+  }
+
+  function buildOwnerCashflowEntries() {
+    const isSetorTunai = (cat) => {
+      const norm = String(cat || '').trim().toLowerCase();
+      return norm.includes('setor tunai') || norm.includes('stor tunai');
+    };
+
+    const entries = [];
+    (state.transactions || []).forEach((t) => {
+      const isDirectOwner = t.branchId === 'OWNER' || Boolean(t.isOwnerTx);
+
+      if (isDirectOwner) {
+        const amt =
+          t.type === 'INCOME'
+            ? (Number(t.paidAmount) || 0) + (Number(t.settlementAmount) || 0)
+            : Number(t.totalAmount) || 0;
+
+        if (t.type === 'INCOME') {
+          entries.push({
+            txId: t.id,
+            type: 'INCOME',
+            amount: amt,
+            paymentMethod: t.paymentMethod || 'Tunai',
+            category: t.category || t.customerName || 'Pemasukan Owner',
+            notes: t.notes || '',
+            branchId: t.branchId,
+            createdBy: t.createdBy,
+            createdAt: t.createdAt,
+            monthKey: getMonthKeyFromIso(t.createdAt),
+            source: 'OWNER',
+          });
+        } else if (t.type === 'EXPENSE' && t.approvalStatus === 'COMPLETED') {
+          entries.push({
+            txId: t.id,
+            type: 'EXPENSE',
+            amount: amt,
+            paymentMethod: t.paymentMethod || 'Tunai',
+            category: t.category || 'Pengeluaran Owner',
+            notes: t.notes || '',
+            branchId: t.branchId,
+            createdBy: t.createdBy,
+            createdAt: t.createdAt,
+            monthKey: getMonthKeyFromIso(t.createdAt),
+            source: 'OWNER',
+          });
+        }
+        return;
+      }
+
+      if (t.type === 'INCOME') {
+        const settledAmt = Number(t.settlementAmount) || 0;
+        const initialPaid =
+          settledAmt > 0
+            ? Math.max(0, (Number(t.paidAmount) || 0) - settledAmt)
+            : Number(t.paidAmount) || 0;
+
+        if (initialPaid > 0 && t.paymentMethod && t.paymentMethod !== 'Tunai') {
+          entries.push({
+            txId: t.id,
+            type: 'INCOME',
+            amount: initialPaid,
+            paymentMethod: t.paymentMethod,
+            category: `${t.paymentMethod} Cabang • Nota ${t.customerName || t.orderCode}`,
+            notes: t.notes || '',
+            branchId: t.branchId,
+            createdBy: t.createdBy,
+            createdAt: t.createdAt,
+            monthKey: getMonthKeyFromIso(t.createdAt),
+            source: 'AUTO_NONCASH',
+          });
+        }
+
+        if (settledAmt > 0 && t.settlementMethod && t.settlementMethod !== 'Tunai') {
+          const ts = t.settledAt || t.createdAt;
+          entries.push({
+            txId: t.id,
+            type: 'INCOME',
+            amount: settledAmt,
+            paymentMethod: t.settlementMethod,
+            category: `Pelunasan ${t.settlementMethod} • Nota ${t.customerName || t.orderCode}`,
+            notes: t.notes || '',
+            branchId: t.branchId,
+            createdBy: t.settledBy || t.createdBy,
+            createdAt: ts,
+            monthKey: getMonthKeyFromIso(ts),
+            source: 'AUTO_NONCASH',
+          });
+        }
+        return;
+      }
+
+      if (t.type === 'EXPENSE' && t.approvalStatus === 'COMPLETED' && isSetorTunai(t.category)) {
+        const amt = Number(t.totalAmount) || Number(t.paidAmount) || 0;
+        if (amt > 0) {
+          entries.push({
+            txId: t.id,
+            type: 'INCOME',
+            amount: amt,
+            paymentMethod: t.paymentMethod || 'Tunai',
+            category: 'Setor Tunai Cabang',
+            notes: t.notes || '',
+            branchId: t.branchId,
+            createdBy: t.createdBy,
+            createdAt: t.createdAt,
+            monthKey: getMonthKeyFromIso(t.createdAt),
+            source: 'AUTO_SETOR',
+          });
+        }
+      }
+    });
+
+    entries.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    return entries;
+  }
+
+  function rebuildOwnerMonthlyReports() {
+    const entries = buildOwnerCashflowEntries();
+    const map = {};
+
+    entries.forEach((e) => {
+      if (!e.monthKey) return;
+      if (!map[e.monthKey]) {
+        const [yr, mo] = e.monthKey.split('-').map(Number);
+        map[e.monthKey] = {
+          id: `omr-${e.monthKey}`,
+          monthKey: e.monthKey,
+          year: yr,
+          month: mo,
+          label: formatMonthLabel(e.monthKey),
+          totalIncome: 0,
+          totalExpense: 0,
+          netBalance: 0,
+          cashBalance: 0,
+          nonCashBalance: 0,
+        };
+      }
+      const rec = map[e.monthKey];
+      const isCash = (e.paymentMethod || 'Tunai') === 'Tunai';
+      if (e.type === 'INCOME') {
+        rec.totalIncome += e.amount;
+        if (isCash) rec.cashBalance += e.amount;
+        else rec.nonCashBalance += e.amount;
+      } else {
+        rec.totalExpense += e.amount;
+        if (isCash) rec.cashBalance -= e.amount;
+        else rec.nonCashBalance -= e.amount;
+      }
+      rec.netBalance = rec.totalIncome - rec.totalExpense;
+    });
+
+    state.ownerMonthlyReports = Object.values(map).sort((a, b) =>
+      String(b.monthKey).localeCompare(String(a.monthKey))
+    );
+  }
+
   function saveState(skipCloudSync = false, deferLocalCache = false) {
+    if (!skipCloudSync) {
+      rebuildOwnerMonthlyReports();
+    }
     if (deferLocalCache) {
       scheduleLocalCachePersist();
     } else {
@@ -92,6 +267,9 @@ window.OptikCloud = window.OptikCloud || {};
     applyRemoteCollection(collectionName, items) {
       if (!Array.isArray(items)) return;
       state[collectionName] = items;
+      if (collectionName === 'transactions') {
+        rebuildOwnerMonthlyReports();
+      }
       saveState(true, true);
     },
 
@@ -107,6 +285,7 @@ window.OptikCloud = window.OptikCloud || {};
       state.transactions = [];
       state.shifts = [];
       state.auditLogs = [];
+      state.ownerMonthlyReports = [];
       saveState();
       return { ok: true };
     },
@@ -343,7 +522,9 @@ window.OptikCloud = window.OptikCloud || {};
       }
 
       const relevantTxs = state.transactions.filter(
-        (t) => branchFilter === 'ALL' || t.branchId === branchFilter
+        (t) =>
+          (branchFilter === 'ALL' && t.branchId !== 'OWNER') ||
+          t.branchId === branchFilter
       );
 
       relevantTxs.forEach((t) => {
@@ -503,6 +684,120 @@ window.OptikCloud = window.OptikCloud || {};
       return { ok: true, tx };
     },
 
+    getOwnerCashflowSummary(monthKey = 'ALL') {
+      const allEntries = buildOwnerCashflowEntries();
+      const entries =
+        monthKey && monthKey !== 'ALL'
+          ? allEntries.filter((e) => e.monthKey === monthKey)
+          : allEntries;
+
+      let totalIncome = 0;
+      let totalExpense = 0;
+      let autoNonCashIncome = 0;
+      let autoSetorIncome = 0;
+      let cashBalance = 0;
+      let nonCashBalance = 0;
+
+      entries.forEach((e) => {
+        const isCash = (e.paymentMethod || 'Tunai') === 'Tunai';
+        if (e.type === 'INCOME') {
+          totalIncome += e.amount;
+          if (e.source === 'AUTO_NONCASH') autoNonCashIncome += e.amount;
+          if (e.source === 'AUTO_SETOR') autoSetorIncome += e.amount;
+          if (isCash) cashBalance += e.amount;
+          else nonCashBalance += e.amount;
+        } else {
+          totalExpense += e.amount;
+          if (isCash) cashBalance -= e.amount;
+          else nonCashBalance -= e.amount;
+        }
+      });
+
+      return {
+        transactions: entries,
+        totalIncome,
+        totalExpense,
+        autoNonCashIncome,
+        autoSetorIncome,
+        netBalance: totalIncome - totalExpense,
+        cashBalance,
+        nonCashBalance,
+      };
+    },
+
+    getOwnerMonthlyReports() {
+      rebuildOwnerMonthlyReports();
+      return state.ownerMonthlyReports || [];
+    },
+
+    addOwnerTransaction(payload) {
+      const user = this.getCurrentUser();
+      if (!user || user.role !== 'owner_mitra') {
+        return { ok: false, error: 'Hanya Owner yang dapat mencatat pemasukan/pengeluaran Owner.' };
+      }
+
+      const type = payload.type === 'EXPENSE' ? 'EXPENSE' : 'INCOME';
+      const isExpense = type === 'EXPENSE';
+      const totalAmount = Number(payload.totalAmount);
+      if (isNaN(totalAmount) || totalAmount <= 0) {
+        return { ok: false, error: 'Nominal harus lebih dari Rp 0.' };
+      }
+
+      const targetScope = payload.targetBranchId && payload.targetBranchId !== 'OWNER' ? payload.targetBranchId : 'OWNER';
+      const isOwnerScope = targetScope === 'OWNER';
+      const branch = isOwnerScope ? null : this.getBranchById(targetScope);
+      if (!isOwnerScope && !branch) {
+        return { ok: false, error: 'Cabang tujuan tidak ditemukan.' };
+      }
+
+      const activeShift = isOwnerScope ? null : this.getActiveShift(targetScope);
+      const count = state.transactions.filter((t) => t.branchId === targetScope).length + 1;
+      const prefix = isOwnerScope ? 'OWN' : branch.code || 'CBG';
+      const orderCode = `OPT-${prefix}-${String(count).padStart(3, '0')}`;
+
+      const cleanCategory =
+        String(payload.category || '').trim() || (isExpense ? 'Operasional Pusat' : 'Pemasukan Owner');
+      const cleanNotes = String(payload.notes || '').trim();
+
+      const tx = {
+        id: Utils.generateId('tx'),
+        orderCode,
+        shiftId: activeShift ? activeShift.id : null,
+        branchId: targetScope,
+        isOwnerTx: true,
+        type,
+        category: cleanCategory,
+        customerName: cleanCategory,
+        customerPhone: '',
+        paymentMethod: payload.paymentMethod || 'Tunai',
+        paymentStatus: 'Lunas',
+        totalAmount,
+        paidAmount: totalAmount,
+        rx: null,
+        lensStatus: null,
+        approvalStatus: 'COMPLETED',
+        notes: cleanNotes,
+        createdBy: `${user.name} (${user.roleLabel || 'Owner'})`,
+        createdAt: new Date().toISOString(),
+        isLocked: false,
+      };
+
+      state.transactions.unshift(tx);
+      state.auditLogs.unshift({
+        id: Utils.generateId('aud'),
+        shiftId: tx.shiftId,
+        branchId: targetScope,
+        action: isExpense ? 'OWNER_ADD_EXPENSE' : 'OWNER_ADD_INCOME',
+        reason: `Catat ${isExpense ? 'pengeluaran' : 'pemasukan'} Owner (${cleanCategory}) sebesar ${Utils.formatRupiah(totalAmount)}.`,
+        adjustmentAmount: isExpense ? -totalAmount : totalAmount,
+        performedBy: `${user.name} (${user.roleLabel || 'Owner'})`,
+        createdAt: new Date().toISOString(),
+      });
+
+      saveState();
+      return { ok: true, tx };
+    },
+
     settleDpTransaction(txId, paymentMethod) {
       const user = this.getCurrentUser();
       if (!user) return { ok: false, error: 'Sesi tidak valid.' };
@@ -650,9 +945,14 @@ window.OptikCloud = window.OptikCloud || {};
       tx.totalAmount = totalAmount;
       tx.paymentMethod = payload.paymentMethod || tx.paymentMethod;
 
-      if (isExpense) {
+      if (isExpense || tx.isOwnerTx || tx.branchId === 'OWNER') {
         tx.paidAmount = totalAmount;
-        if (payload.category) tx.category = String(payload.category).trim();
+        if (payload.category) {
+          tx.category = String(payload.category).trim();
+          if (tx.isOwnerTx || tx.branchId === 'OWNER') {
+            tx.customerName = tx.category;
+          }
+        }
         if (payload.notes !== undefined) tx.notes = String(payload.notes).trim();
       } else {
         tx.customerName = String(payload.customerName || '').trim() || tx.customerName;

@@ -11,7 +11,7 @@ window.OptikCloud = window.OptikCloud || {};
     measurementId: 'G-2Z2KLNYJML',
   };
 
-  const COLLECTIONS = ['branches', 'users', 'shifts', 'transactions', 'auditLogs', 'expenseCategories'];
+  const COLLECTIONS = ['branches', 'users', 'shifts', 'transactions', 'auditLogs', 'expenseCategories', 'ownerMonthlyReports'];
   const SEED_IF_EMPTY = new Set(['branches', 'users', 'expenseCategories']);
 
   let db = null;
@@ -30,6 +30,7 @@ window.OptikCloud = window.OptikCloud || {};
     transactions: {},
     auditLogs: {},
     expenseCategories: {},
+    ownerMonthlyReports: {},
   };
 
   const seededOnce = {};
@@ -115,6 +116,8 @@ window.OptikCloud = window.OptikCloud || {};
           remoteItems.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
         } else if (col === 'shifts') {
           remoteItems.sort((a, b) => new Date(b.openedAt || 0) - new Date(a.openedAt || 0));
+        } else if (col === 'ownerMonthlyReports') {
+          remoteItems.sort((a, b) => String(b.monthKey || '').localeCompare(String(a.monthKey || '')));
         }
 
         // Check if anything actually changed compared to lastSyncedDocs

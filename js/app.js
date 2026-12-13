@@ -132,14 +132,15 @@ window.OptikCloud.App = {
       `;
     }
 
-    if (isOwner && window.OptikCloud.OwnerView.activeTab === 'management') {
+    if (isOwner && (window.OptikCloud.OwnerView.activeTab === 'management' || window.OptikCloud.OwnerView.activeTab === 'monthly_recap')) {
+      const pageTitle = window.OptikCloud.OwnerView.activeTab === 'monthly_recap' ? 'Rekap Bulanan Kas Owner' : 'Pengaturan';
       return `
         <header class="pt-5 pb-3 px-4 sm:px-6 max-w-6xl w-full mx-auto">
           <div class="flex items-center justify-between gap-3">
             <button type="button" id="btn-owner-back" title="Kembali ke Dashboard" class="tactile-btn soft-pill w-10 h-10 flex items-center justify-center text-[#111315] hover:text-[#256D49] transition">
               <i data-lucide="chevron-left" class="w-5 h-5"></i>
             </button>
-            <h1 class="text-base sm:text-lg font-extrabold text-[#111315] tracking-tight">Pengaturan</h1>
+            <h1 class="text-base sm:text-lg font-extrabold text-[#111315] tracking-tight">${pageTitle}</h1>
             <div class="flex items-center gap-2">
               ${Utils.renderThemeToggleBtn(false)}
             </div>
@@ -181,7 +182,10 @@ window.OptikCloud.App = {
             ${!isOwner ? Utils.renderThemeToggleBtn('icon') : ''}
             ${
               isOwner
-                ? `<button type="button" id="btn-owner-settings" title="Pengaturan Staf & Cabang" class="tactile-btn w-9 h-9 rounded-full bg-[#E8F6EE] text-[#256D49] hover:bg-[#3E8E63] hover:text-white flex items-center justify-center transition">
+                ? `<button type="button" id="btn-owner-monthly-recap" title="Rekap Bulanan Kas Owner" aria-label="Rekap Bulanan Kas Owner" class="tactile-btn w-9 h-9 rounded-full bg-[#E8F6EE] text-[#256D49] hover:bg-[#3E8E63] hover:text-white flex items-center justify-center transition">
+                    <i data-lucide="calendar-range" class="w-4 h-4"></i>
+                  </button>
+                  <button type="button" id="btn-owner-settings" title="Pengaturan Staf & Cabang" class="tactile-btn w-9 h-9 rounded-full bg-[#E8F6EE] text-[#256D49] hover:bg-[#3E8E63] hover:text-white flex items-center justify-center transition">
                     <i data-lucide="settings" class="w-4 h-4"></i>
                   </button>`
                 : isOpen
@@ -208,7 +212,7 @@ window.OptikCloud.App = {
     const { BranchView, OwnerView } = window.OptikCloud;
     const isOwner = user.role === 'owner_mitra';
 
-    if (isOwner && OwnerView.activeTab === 'management') {
+    if (isOwner && (OwnerView.activeTab === 'management' || OwnerView.activeTab === 'monthly_recap')) {
       return '';
     }
     if (!isOwner && BranchView.activeTab === 'unpaid') {
@@ -218,6 +222,7 @@ window.OptikCloud.App = {
     const items = isOwner
       ? [
           { id: 'overview', label: 'Ringkasan', icon: 'home' },
+          { id: 'owner_cash', label: 'Kas Owner', icon: 'wallet' },
           { id: 'audit', label: 'Audit', icon: 'shield-check' },
           { id: 'dp', label: 'Piutang', icon: 'clock' },
         ]
@@ -229,12 +234,13 @@ window.OptikCloud.App = {
 
     const current = isOwner ? OwnerView.activeTab : BranchView.activeTab;
     const activeIndex = Math.max(0, items.findIndex((it) => it.id === current));
+    const gridColsClass = items.length === 4 ? 'grid-cols-4' : 'grid-cols-3';
 
     return `
       <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md">
-        <div id="glass-bottom-dock" data-active-index="${activeIndex}" class="bottom-dock relative rounded-full p-1.5 grid grid-cols-3 items-center select-none touch-none cursor-grab active:cursor-grabbing">
+        <div id="glass-bottom-dock" data-active-index="${activeIndex}" class="bottom-dock relative rounded-full p-1.5 grid ${gridColsClass} items-center select-none touch-none cursor-grab active:cursor-grabbing">
           <!-- Sliding Liquid Glass Indicator -->
-          <div id="dock-glass-thumb" class="dock-glass-thumb" style="width: calc((100% - 12px) / 3);"></div>
+          <div id="dock-glass-thumb" class="dock-glass-thumb" style="width: calc((100% - 12px) / ${items.length});"></div>
 
           ${items
             .map((item, idx) => {
@@ -778,7 +784,9 @@ window.OptikCloud.App = {
     } else if (type === 'tx-actions') {
       const tx = Store.getState().transactions.find((t) => t.id === payload.txId);
       const isExpense = tx?.type === 'EXPENSE';
-      const branch = Store.getBranchById(tx?.branchId);
+      const isOwnerScope = tx?.branchId === 'OWNER';
+      const isOwnerTx = Boolean(tx?.isOwnerTx || isOwnerScope);
+      const branch = isOwnerScope ? null : Store.getBranchById(tx?.branchId);
       const paid = isExpense
         ? Number(tx?.totalAmount || 0)
         : (Number(tx?.paidAmount || 0) + Number(tx?.settlementAmount || 0));
@@ -788,9 +796,11 @@ window.OptikCloud.App = {
           <div class="bg-[#F2F3F5] rounded-2xl p-4 flex items-center justify-between gap-3">
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
-                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white text-[#256D49]">${Utils.escapeHtml(branch?.code || 'CBG')}</span>
+                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                  isOwnerScope ? 'bg-[#111315] text-white' : 'bg-white text-[#256D49]'
+                }">${isOwnerScope ? 'OWNER' : Utils.escapeHtml(branch?.code || 'CBG')}</span>
                 <span class="text-sm font-extrabold text-[#111315] truncate">
-                  ${isExpense ? Utils.escapeHtml(tx?.category) : `Nota: ${Utils.escapeHtml(tx?.customerName)}`}
+                  ${isExpense || isOwnerTx ? Utils.escapeHtml(tx?.category || tx?.customerName) : `Nota: ${Utils.escapeHtml(tx?.customerName)}`}
                 </span>
               </div>
               <div class="text-xs text-[#7A828E] mt-1">${Utils.escapeHtml(tx?.paymentMethod)} • ${Utils.formatDateTime(tx?.createdAt)}</div>
@@ -818,18 +828,38 @@ window.OptikCloud.App = {
     } else if (type === 'edit-tx') {
       const tx = Store.getState().transactions.find((t) => t.id === payload.txId);
       const isExpense = tx?.type === 'EXPENSE';
-      const branch = Store.getBranchById(tx?.branchId);
-      title = `Ubah ${isExpense ? 'Pengeluaran' : 'Pemasukan'} — ${Utils.escapeHtml(branch?.code || '')}`;
+      const isOwnerScope = tx?.branchId === 'OWNER';
+      const isOwnerTx = Boolean(tx?.isOwnerTx || isOwnerScope);
+      const branch = isOwnerScope ? null : Store.getBranchById(tx?.branchId);
+      const scopeTag = isOwnerScope ? 'OWNER' : branch?.code || '';
+      title = `Ubah ${isExpense ? 'Pengeluaran' : 'Pemasukan'} — ${Utils.escapeHtml(scopeTag)}`;
 
-      if (isExpense) {
-        const expCats = Store.getExpenseCategories();
-        const isKnownCat = expCats.includes(tx.category) && tx.category !== 'Custom';
+      if (isExpense || isOwnerTx) {
+        let catList = [];
+        if (isExpense) {
+          const base = isOwnerTx
+            ? [...(Constants.OWNER_EXPENSE_CATEGORIES || []), ...(Store.getExpenseCategories() || [])]
+            : Store.getExpenseCategories();
+          base.forEach((c) => {
+            if (c && c !== 'Custom' && !catList.includes(c)) catList.push(c);
+          });
+          catList.push('Custom');
+        } else {
+          catList = [...(Constants.OWNER_INCOME_CATEGORIES || ['Setoran Cabang', 'Modal Masuk', 'Custom'])];
+        }
+        const isKnownCat = catList.includes(tx.category) && tx.category !== 'Custom';
+        const methodOptions = isOwnerTx
+          ? (Constants.PAYMENT_METHODS || ['Tunai', 'QRIS', 'Transfer'])
+              .map((m) => `<option value="${m}" ${tx.paymentMethod === m ? 'selected' : ''}>${m}</option>`)
+              .join('')
+          : `<option value="Tunai" ${tx.paymentMethod === 'Tunai' ? 'selected' : ''}>Tunai (Laci Kasir)</option>
+             <option value="Transfer" ${tx.paymentMethod === 'Transfer' ? 'selected' : ''}>Transfer Cabang</option>`;
         content = `
           <form id="modal-edit-tx-form" class="space-y-4">
             <div>
-              <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Kategori Biaya</label>
+              <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">${isExpense ? 'Kategori Biaya' : 'Kategori Pemasukan'}</label>
               <select id="edit-tx-category" class="w-full rounded-2xl bg-[#F2F3F5] px-3.5 py-3 text-sm font-semibold text-[#111315]">
-                ${expCats.map(
+                ${catList.map(
                   (c) => `<option value="${Utils.escapeHtml(c)}" ${(isKnownCat ? tx.category === c : c === 'Custom') ? 'selected' : ''}>${Utils.escapeHtml(c)}</option>`
                 ).join('')}
               </select>
@@ -840,7 +870,7 @@ window.OptikCloud.App = {
             </div>
             <div>
               <div class="flex items-center justify-between mb-1.5 px-1">
-                <label class="block text-xs font-bold text-[#7A828E]">Nominal Pengeluaran</label>
+                <label class="block text-xs font-bold text-[#7A828E]">Nominal ${isExpense ? 'Pengeluaran' : 'Pemasukan'}</label>
                 <button type="button" id="btn-reset-edit-tx" class="text-[11px] font-bold text-[#7A828E] hover:text-rose-500">Reset</button>
               </div>
               <div class="relative">
@@ -856,16 +886,19 @@ window.OptikCloud.App = {
                   { label: '+500rb', val: 500000 },
                 ]
                   .map(
-                    (c) => `<button type="button" data-add-edit-tx="${c.val}" class="tactile-btn px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-500 hover:text-white text-xs font-bold text-rose-600 transition">${c.label}</button>`
+                    (c) => `<button type="button" data-add-edit-tx="${c.val}" class="tactile-btn px-3 py-1.5 rounded-full ${
+                      isExpense
+                        ? 'bg-rose-50 hover:bg-rose-500 hover:text-white text-rose-600'
+                        : 'bg-[#E8F6EE] hover:bg-[#3E8E63] hover:text-white text-[#256D49]'
+                    } text-xs font-bold transition">${c.label}</button>`
                   )
                   .join('')}
               </div>
             </div>
             <div>
-              <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">Sumber Dana</label>
+              <label class="block text-xs font-bold text-[#7A828E] mb-1.5 ml-1">${isOwnerTx ? 'Metode Bayar' : 'Sumber Dana'}</label>
               <select id="edit-tx-method" class="w-full rounded-2xl bg-[#F2F3F5] px-3.5 py-3 text-sm font-semibold text-[#111315]">
-                <option value="Tunai" ${tx.paymentMethod === 'Tunai' ? 'selected' : ''}>Tunai (Laci Kasir)</option>
-                <option value="Transfer" ${tx.paymentMethod === 'Transfer' ? 'selected' : ''}>Transfer Cabang</option>
+                ${methodOptions}
               </select>
             </div>
             <div>
@@ -1016,6 +1049,14 @@ window.OptikCloud.App = {
         window.OptikCloud.Store.logout();
         window.OptikCloud.OwnerView.activeTab = 'overview';
         this.modal = null;
+        this.render();
+      });
+    }
+
+    const monthlyRecapBtn = document.getElementById('btn-owner-monthly-recap');
+    if (monthlyRecapBtn) {
+      monthlyRecapBtn.addEventListener('click', () => {
+        window.OptikCloud.OwnerView.activeTab = 'monthly_recap';
         this.render();
       });
     }
@@ -1613,12 +1654,19 @@ window.OptikCloud.App = {
       actionDelTxBtn.addEventListener('click', () => {
         const tx = Store.getState().transactions.find((t) => t.id === this.modal.payload.txId);
         if (!tx) return;
-        const branch = Store.getBranchById(tx.branchId);
-        const kindLabel = tx.type === 'EXPENSE' ? `Pengeluaran ${tx.category}` : `Pemasukan Nota ${tx.customerName}`;
+        const isOwnerScope = tx.branchId === 'OWNER';
+        const branch = isOwnerScope ? null : Store.getBranchById(tx.branchId);
+        const scopeTag = isOwnerScope ? 'OWNER' : branch?.code || 'CBG';
+        const kindLabel =
+          tx.type === 'EXPENSE'
+            ? `Pengeluaran ${tx.category}`
+            : tx.isOwnerTx || isOwnerScope
+            ? `Pemasukan Owner ${tx.category || tx.customerName}`
+            : `Pemasukan Nota ${tx.customerName}`;
         this.openModal('confirm-delete', {
           kind: 'transaction',
           id: tx.id,
-          label: `${kindLabel} (${branch?.code || 'CBG'}) sebesar ${Utils.formatRupiah(tx.totalAmount)}`,
+          label: `${kindLabel} (${scopeTag}) sebesar ${Utils.formatRupiah(tx.totalAmount)}`,
         });
       });
     }
@@ -1675,7 +1723,7 @@ window.OptikCloud.App = {
           totalAmount: Utils.parseMoney(totalEl.value),
           paymentMethod: document.getElementById('edit-tx-method').value,
         };
-        if (tx.type === 'EXPENSE') {
+        if (tx.type === 'EXPENSE' || tx.isOwnerTx || tx.branchId === 'OWNER') {
           const selCat = catEl.value;
           const cust = (document.getElementById('edit-tx-custom-cat')?.value || '').trim();
           if (selCat === 'Custom' && !cust) {
