@@ -8,6 +8,7 @@ window.OptikCloud.OwnerView = {
   isHeroFlipped: false,
   justFlipped: false,
   txTypeFilter: 'ALL', // 'ALL' | 'INCOME' | 'EXPENSE'
+  txSearchQuery: '',
   ownerTxMode: 'EXPENSE', // 'EXPENSE' | 'INCOME'
   ownerCashFilter: 'ALL', // 'ALL' | 'INCOME' | 'EXPENSE'
   ownerCashMonth: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`, // 'YYYY-MM' | 'ALL'
@@ -108,56 +109,60 @@ window.OptikCloud.OwnerView = {
             : ''
         }
 
-        <!-- Flippable Hero Card: Front (Total Omzet) <-> Back (Grafik Omzet) -->
-        <div class="flip-scene">
-          <div id="owner-flip-card" class="flip-card-inner">
-            ${
-              !this.isHeroFlipped
-                ? `
-                  <div id="hero-omzet-front" class="${this.justFlipped ? '' : 'anim-hero'} hero-indigo rounded-[28px] p-5 sm:p-6 text-white relative overflow-hidden cursor-pointer group">
-                    <div class="pointer-events-none absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/10 blur-2xl"></div>
-                    <div class="relative z-10 space-y-4">
-                      <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <div class="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-white/20 text-white mb-1.5">
-                            <i data-lucide="sparkles" class="w-3 h-3"></i>
-                            <span>${filterId === 'ALL' ? `Gabungan ${displayedBranches.length} Cabang` : 'Laporan Cabang Terpilih'}</span>
-                          </div>
-                          <div class="text-xs text-white/75 font-medium">Total Omzet</div>
-                          <div class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5" data-count-rupiah="${totals.omzet}">
-                            ${Utils.formatRupiah(totals.omzet)}
-                          </div>
-                        </div>
-                        <div class="text-right flex flex-col items-end gap-1.5">
-                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 group-hover:bg-white/30 backdrop-blur-md text-[11px] font-bold text-white transition">
-                            <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
-                            <span>Grafik Omzet</span>
-                          </span>
-                          <span class="text-[10px] text-white/70">Selisih: ${Utils.formatRupiah(totals.totalVariance)}</span>
-                        </div>
-                      </div>
+        <!-- Flippable Hero Card: Front (Total Omzet) <-> Back (Grafik Omzet) (hanya tampil di tab Ringkasan) -->
+        ${
+          this.activeTab === 'overview'
+            ? `<div class="flip-scene">
+                <div id="owner-flip-card" class="flip-card-inner">
+                  ${
+                    !this.isHeroFlipped
+                      ? `
+                        <div id="hero-omzet-front" class="${this.justFlipped ? '' : 'anim-hero'} hero-indigo rounded-[28px] p-5 sm:p-6 text-white relative overflow-hidden cursor-pointer group">
+                          <div class="pointer-events-none absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/10 blur-2xl"></div>
+                          <div class="relative z-10 space-y-4">
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <div class="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-white/20 text-white mb-1.5">
+                                  <i data-lucide="sparkles" class="w-3 h-3"></i>
+                                  <span>${filterId === 'ALL' ? `Gabungan ${displayedBranches.length} Cabang` : 'Laporan Cabang Terpilih'}</span>
+                                </div>
+                                <div class="text-xs text-white/75 font-medium">Total Omzet</div>
+                                <div class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5" data-count-rupiah="${totals.omzet}">
+                                  ${Utils.formatRupiah(totals.omzet)}
+                                </div>
+                              </div>
+                              <div class="text-right flex flex-col items-end gap-1.5">
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 group-hover:bg-white/30 backdrop-blur-md text-[11px] font-bold text-white transition">
+                                  <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+                                  <span>Grafik Omzet</span>
+                                </span>
+                                <span class="text-[10px] text-white/70">Selisih: ${Utils.formatRupiah(totals.totalVariance)}</span>
+                              </div>
+                            </div>
 
-                      <div class="bg-white/15 backdrop-blur-md rounded-2xl px-4 py-3 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                        <div>
-                          <span class="text-white/70 block text-[11px]">Saldo Tunai Laci</span>
-                          <span class="font-extrabold text-sm text-white">${Utils.formatRupiah(totals.cashInDrawer)}</span>
+                            <div class="bg-white/15 backdrop-blur-md rounded-2xl px-4 py-3 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                              <div>
+                                <span class="text-white/70 block text-[11px]">Saldo Tunai Laci</span>
+                                <span class="font-extrabold text-sm text-white">${Utils.formatRupiah(totals.cashInDrawer)}</span>
+                              </div>
+                              <div class="sm:border-x sm:border-white/15 sm:px-3">
+                                <span class="text-white/70 block text-[11px]">QRIS & Transfer</span>
+                                <span class="font-extrabold text-sm text-white">${Utils.formatRupiah(totals.qrisTransfer)}</span>
+                              </div>
+                              <div class="col-span-2 sm:col-span-1">
+                                <span class="text-white/70 block text-[11px]">Pesanan DP Aktif</span>
+                                <span class="font-extrabold text-sm text-amber-200">${unpaidDpList.length} Pesanan</span>
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                        <div class="sm:border-x sm:border-white/15 sm:px-3">
-                          <span class="text-white/70 block text-[11px]">QRIS & Transfer</span>
-                          <span class="font-extrabold text-sm text-white">${Utils.formatRupiah(totals.qrisTransfer)}</span>
-                        </div>
-                        <div class="col-span-2 sm:col-span-1">
-                          <span class="text-white/70 block text-[11px]">Pesanan DP Aktif</span>
-                          <span class="font-extrabold text-sm text-amber-200">${unpaidDpList.length} Pesanan</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                `
-                : this.renderRevenueChartCard(filterId)
-            }
-          </div>
-        </div>
+                      `
+                      : this.renderRevenueChartCard(filterId)
+                  }
+                </div>
+              </div>`
+            : ''
+        }
 
         <!-- Tab Content -->
         <div>
@@ -274,6 +279,32 @@ window.OptikCloud.OwnerView = {
         ? expenseTxs
         : scopedTxs;
 
+    const searchQ = (this.txSearchQuery || '').trim().toLowerCase();
+    const buildSearchHaystack = (tx, badgeLabel, branch) =>
+      [
+        badgeLabel,
+        branch?.name || '',
+        tx.customerName || '',
+        tx.orderCode || '',
+        tx.category || '',
+        tx.notes || '',
+        tx.paymentMethod || '',
+        tx.paymentStatus || '',
+        tx.createdBy || '',
+        String(tx.totalAmount || ''),
+      ]
+        .join(' ')
+        .toLowerCase();
+
+    let matchedVisibleCount = 0;
+    visibleTxs.forEach((tx) => {
+      const isOwnerScope = tx.branchId === 'OWNER';
+      const branch = isOwnerScope ? null : Store.getBranchById(tx.branchId);
+      const badgeLabel = isOwnerScope ? 'OWNER' : branch?.code || 'CBG';
+      const hay = buildSearchHaystack(tx, badgeLabel, branch);
+      if (!searchQ || hay.includes(searchQ)) matchedVisibleCount += 1;
+    });
+
     return `
       <div class="anim-card soft-card p-5 sm:p-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -282,39 +313,28 @@ window.OptikCloud.OwnerView = {
             <p class="text-xs text-[#7A828E]">Menampilkan daftar transaksi dari <strong class="text-[#111315]">${Utils.escapeHtml(scopeLabel)}</strong>. <span class="text-[#256D49] font-semibold">Tekan lama transaksi untuk ubah/hapus.</span></p>
           </div>
 
-          <div class="flex items-center gap-2 flex-wrap self-start sm:self-auto">
-            <button
-              type="button"
-              data-owner-tab="owner_cash"
-              class="tactile-btn btn-indigo px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5"
-            >
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-              <span>Catat Owner</span>
-            </button>
-
-            <!-- Filter Pills -->
-            <div class="flex items-center gap-1.5 bg-[#F2F3F5] p-1 rounded-full">
-              ${[
-                { id: 'ALL', label: `Semua (${scopedTxs.length})` },
-                { id: 'INCOME', label: `Pemasukan (${incomeTxs.length})` },
-                { id: 'EXPENSE', label: `Pengeluaran (${expenseTxs.length})` },
-              ]
-                .map((tab) => {
-                  const active = this.txTypeFilter === tab.id;
-                  return `
-                    <button
-                      type="button"
-                      data-owner-tx-filter="${tab.id}"
-                      class="tactile-btn px-3 py-1.5 rounded-full text-xs font-bold transition ${
-                        active ? 'bg-[#111315] text-white shadow-xs' : 'text-[#7A828E] hover:text-[#111315]'
-                      }"
-                    >
-                      ${tab.label}
-                    </button>
-                  `;
-                })
-                .join('')}
-            </div>
+          <!-- Filter Pills -->
+          <div class="flex items-center gap-1.5 bg-[#F2F3F5] p-1 rounded-full self-start sm:self-auto">
+            ${[
+              { id: 'ALL', label: `Semua (${scopedTxs.length})` },
+              { id: 'INCOME', label: `Pemasukan (${incomeTxs.length})` },
+              { id: 'EXPENSE', label: `Pengeluaran (${expenseTxs.length})` },
+            ]
+              .map((tab) => {
+                const active = this.txTypeFilter === tab.id;
+                return `
+                  <button
+                    type="button"
+                    data-owner-tx-filter="${tab.id}"
+                    class="tactile-btn px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                      active ? 'bg-[#111315] text-white shadow-xs' : 'text-[#7A828E] hover:text-[#111315]'
+                    }"
+                  >
+                    ${tab.label}
+                  </button>
+                `;
+              })
+              .join('')}
           </div>
         </div>
 
@@ -330,11 +350,31 @@ window.OptikCloud.OwnerView = {
           </div>
         </div>
 
+        <!-- Kartu Pencarian Transaksi -->
+        <div class="relative bg-[#F2F3F5] rounded-2xl flex items-center">
+          <i data-lucide="search" class="w-4 h-4 text-[#7A828E] absolute left-4 pointer-events-none"></i>
+          <input
+            id="owner-tx-search-input"
+            type="text"
+            value="${Utils.escapeHtml(this.txSearchQuery || '')}"
+            placeholder="Cari nomor nota, kategori, petugas, cabang, atau nominal..."
+            class="w-full bg-transparent pl-11 pr-10 py-3 rounded-2xl text-xs sm:text-sm font-medium text-[#111315] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#3E8E63]/35 focus:bg-white transition"
+          />
+          <button
+            type="button"
+            id="btn-clear-owner-tx-search"
+            title="Hapus pencarian"
+            class="${this.txSearchQuery ? '' : 'hidden'} absolute right-3 p-1.5 rounded-full text-[#7A828E] hover:bg-white/80 hover:text-[#111315] transition"
+          >
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
         <!-- Daftar Rincian Transaksi -->
         ${
           visibleTxs.length === 0
             ? `<div class="py-10 text-center text-sm text-[#7A828E]">Belum ada catatan pemasukan atau pengeluaran untuk filter ini.</div>`
-            : `<div class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+            : `<div class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1" id="owner-tx-list">
                 ${visibleTxs
                   .map((tx) => {
                     const isOwnerScope = tx.branchId === 'OWNER';
@@ -354,9 +394,11 @@ window.OptikCloud.OwnerView = {
                         ? Utils.escapeHtml(tx.category || tx.customerName)
                         : `Nota: ${Utils.escapeHtml(tx.customerName)}`
                       : Utils.escapeHtml(tx.category);
+                    const haystack = buildSearchHaystack(tx, badgeLabel, branch);
+                    const hiddenClass = searchQ && !haystack.includes(searchQ) ? 'hidden' : '';
 
                     return `
-                      <div data-longpress-tx="${tx.id}" class="anim-item bg-[#F2F3F5] hover:bg-[#E8F6EE]/60 rounded-2xl p-3.5 flex items-start justify-between gap-3 select-none cursor-pointer transition">
+                      <div data-longpress-tx="${tx.id}" data-owner-tx-search="${Utils.escapeHtml(haystack)}" class="${hiddenClass} anim-item bg-[#F2F3F5] hover:bg-[#E8F6EE]/60 rounded-2xl p-3.5 flex items-start justify-between gap-3 select-none cursor-pointer transition">
                         <div class="flex items-start gap-3 min-w-0">
                           <div class="w-10 h-10 rounded-2xl shrink-0 flex items-center justify-center ${
                             isIncome ? 'bg-emerald-100/80 text-emerald-700' : 'bg-rose-100/80 text-rose-600'
@@ -396,15 +438,43 @@ window.OptikCloud.OwnerView = {
                     `;
                   })
                   .join('')}
+                <div id="owner-tx-search-empty" class="${matchedVisibleCount === 0 ? '' : 'hidden'} py-8 text-center text-xs font-semibold text-[#7A828E]">
+                  Tidak ada transaksi yang cocok dengan pencarian Anda.
+                </div>
               </div>`
         }
       </div>
     `;
   },
 
-  buildSmoothPath(points) {
+  BRANCH_CHART_COLORS: [
+    '#3E8E63', // Emerald
+    '#2563EB', // Royal Blue
+    '#D97706', // Amber
+    '#7C3AED', // Violet
+    '#E11D48', // Rose
+    '#0891B2', // Cyan
+    '#EA580C', // Orange
+    '#65A30D', // Lime
+  ],
+
+  getBranchChartColor(branchId) {
+    const { Store } = window.OptikCloud;
+    const activeBranches = Store.getState().branches.filter((b) => b.isActive);
+    const idx = activeBranches.findIndex((b) => b.id === branchId);
+    const safeIdx = idx >= 0 ? idx : 0;
+    return this.BRANCH_CHART_COLORS[safeIdx % this.BRANCH_CHART_COLORS.length];
+  },
+
+  buildSmoothPath(points, minY = null, maxY = null) {
     if (!points.length) return '';
     if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+    const clampY = (y) => {
+      let res = y;
+      if (minY !== null) res = Math.max(minY, res);
+      if (maxY !== null) res = Math.min(maxY, res);
+      return res;
+    };
     let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
     for (let i = 0; i < points.length - 1; i++) {
       const p0 = points[i === 0 ? i : i - 1];
@@ -413,9 +483,9 @@ window.OptikCloud.OwnerView = {
       const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
 
       const cp1x = p1.x + (p2.x - p0.x) / 6;
-      const cp1y = p1.y + (p2.y - p0.y) / 6;
+      const cp1y = clampY(p1.y + (p2.y - p0.y) / 6);
       const cp2x = p2.x - (p3.x - p1.x) / 6;
-      const cp2y = p2.y - (p3.y - p1.y) / 6;
+      const cp2y = clampY(p2.y - (p3.y - p1.y) / 6);
 
       d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
     }
@@ -425,10 +495,12 @@ window.OptikCloud.OwnerView = {
   renderRevenueChartCard(filterId) {
     const { Store, Utils } = window.OptikCloud;
     const currentYear = new Date().getFullYear();
+    const isAllMode = filterId === 'ALL';
+    const activeBranches = Store.getState().branches.filter((b) => b.isActive);
     const series = Store.getRevenueSeries(filterId, this.chartRange, this.chartYear);
     const { buckets, totalIncome, totalExpense, maxVal } = series;
 
-    const branchObj = filterId === 'ALL' ? null : Store.getBranchById(filterId);
+    const branchObj = isAllMode ? null : Store.getBranchById(filterId);
     const scopeTitle = branchObj ? branchObj.name : 'Semua Cabang';
 
     const ranges = [
@@ -448,11 +520,33 @@ window.OptikCloud.OwnerView = {
     const padB = 30;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
+    const baseY = padT + plotH;
 
-    const yMax = Math.ceil(maxVal / 100000) * 100000 || 100000;
+    // Multi-branch series when filterId === 'ALL'
+    const rawBranchSeries = isAllMode
+      ? activeBranches.map((b, idx) => {
+          const s = Store.getRevenueSeries(b.id, this.chartRange, this.chartYear);
+          return {
+            branch: b,
+            color: this.BRANCH_CHART_COLORS[idx % this.BRANCH_CHART_COLORS.length],
+            gradId: `omzetAreaGrad-${idx}`,
+            buckets: s.buckets,
+            totalIncome: s.totalIncome,
+            totalExpense: s.totalExpense,
+            maxVal: s.maxVal,
+          };
+        })
+      : [];
+
+    const effectiveMaxVal =
+      isAllMode && rawBranchSeries.length > 0
+        ? Math.max(100000, ...rawBranchSeries.map((bs) => bs.maxVal))
+        : maxVal;
+    const yMax = Math.ceil(effectiveMaxVal / 100000) * 100000 || 100000;
+
     const points = buckets.map((b, idx) => {
       const x = padL + (buckets.length === 1 ? plotW / 2 : (idx / (buckets.length - 1)) * plotW);
-      const y = padT + plotH - (b.income / yMax) * plotH;
+      const y = baseY - (b.income / yMax) * plotH;
       return { x, y, ...b, idx };
     });
 
@@ -462,29 +556,56 @@ window.OptikCloud.OwnerView = {
         : points.length - 1;
     const activePt = points[activeIdx] || points[0];
 
-    const linePath = this.buildSmoothPath(points);
+    const singleColor = isAllMode ? '#3E8E63' : this.getBranchChartColor(filterId);
+    const linePath = this.buildSmoothPath(points, padT, baseY);
     const areaPath = points.length
-      ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+      ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${baseY.toFixed(1)} L ${points[0].x.toFixed(1)} ${baseY.toFixed(1)} Z`
       : '';
+
+    const branchLines = rawBranchSeries.map((bs) => {
+      const pts = bs.buckets.map((b, idx) => {
+        const x = padL + (bs.buckets.length === 1 ? plotW / 2 : (idx / (bs.buckets.length - 1)) * plotW);
+        const y = baseY - (b.income / yMax) * plotH;
+        return { x, y, ...b, idx };
+      });
+      const lp = this.buildSmoothPath(pts, padT, baseY);
+      const ap = pts.length
+        ? `${lp} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY.toFixed(1)} L ${pts[0].x.toFixed(1)} ${baseY.toFixed(1)} Z`
+        : '';
+      return {
+        ...bs,
+        points: pts,
+        activePoint: pts[activeIdx] || pts[0],
+        linePath: lp,
+        areaPath: ap,
+      };
+    });
 
     const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => ({
       val: yMax * r,
-      y: padT + plotH - r * plotH,
+      y: baseY - r * plotH,
     }));
 
     // Tooltip positioning (safe on narrow mobile screens, never clips right edge)
     const isRightHalf = activePt.x / W > 0.55;
+    const focusY =
+      isAllMode && branchLines.length > 0
+        ? Math.min(...branchLines.map((bl) => bl.activePoint?.y ?? baseY))
+        : activePt.y;
     const tipPosStyle = isRightHalf
-      ? `right: 8px; top: ${Math.min(54, Math.max(8, (activePt.y / H) * 100 - 12))}%;`
-      : `left: ${Math.max(4, (activePt.x / W) * 100 - 10)}%; top: ${Math.min(54, Math.max(8, (activePt.y / H) * 100 - 12))}%;`;
+      ? `right: 8px; top: ${Math.min(44, Math.max(6, (focusY / H) * 100 - 10))}%;`
+      : `left: ${Math.max(4, (activePt.x / W) * 100 - 10)}%; top: ${Math.min(44, Math.max(6, (focusY / H) * 100 - 10))}%;`;
+
+    const netIncome = totalIncome - totalExpense;
+    const activeNet = activePt.income - activePt.expense;
 
     return `
       <div id="hero-chart-back" class="soft-card rounded-[28px] p-5 sm:p-6 space-y-4 cursor-pointer">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div class="text-xs font-bold text-[#7A828E]">Grafik Omzet • ${Utils.escapeHtml(scopeTitle)}</div>
-            <div class="text-xl sm:text-2xl font-extrabold text-[#111315] mt-0.5">${Utils.formatRupiah(totalIncome)}</div>
-            <div class="text-[11px] font-bold text-rose-500 mt-0.5">Pengeluaran: ${Utils.formatRupiah(totalExpense)}</div>
+            <div class="text-xl sm:text-2xl font-extrabold text-[#111315] mt-0.5">${Utils.formatRupiah(netIncome)}</div>
+            <div class="text-[11px] font-bold text-[#7A828E] mt-0.5">Jumlah Bersih (Omzet − Pengeluaran)</div>
           </div>
           ${
             this.chartRange === '1Y'
@@ -501,6 +622,22 @@ window.OptikCloud.OwnerView = {
                 </div>`
               : ''
           }
+        </div>
+
+        <!-- Ringkasan Nominal Omzet, Pengeluaran & Jumlah Bersih -->
+        <div class="grid grid-cols-3 gap-2 text-xs">
+          <div class="bg-[#F2F3F5] rounded-2xl px-3 py-2.5">
+            <span class="text-[10px] font-bold text-[#7A828E] block">Omzet</span>
+            <span class="font-extrabold text-[#256D49] text-xs sm:text-sm">${Utils.formatRupiah(totalIncome)}</span>
+          </div>
+          <div class="bg-[#F2F3F5] rounded-2xl px-3 py-2.5">
+            <span class="text-[10px] font-bold text-[#7A828E] block">Pengeluaran</span>
+            <span class="font-extrabold text-rose-600 text-xs sm:text-sm">-${Utils.formatRupiah(totalExpense)}</span>
+          </div>
+          <div class="bg-[#E8F6EE]/70 rounded-2xl px-3 py-2.5">
+            <span class="text-[10px] font-bold text-[#256D49] block">Bersih</span>
+            <span class="font-extrabold text-xs sm:text-sm ${netIncome >= 0 ? 'text-[#111315]' : 'text-rose-600'}">${Utils.formatRupiah(netIncome)}</span>
+          </div>
         </div>
 
         <!-- Timeframe Selector Pills (1Mgg -> 1Thn, matching reference dark active pill) -->
@@ -523,14 +660,45 @@ window.OptikCloud.OwnerView = {
             .join('')}
         </div>
 
-        <!-- Curved SVG Chart with Dashed Crosshair & Dark Floating Tooltip -->
+        ${
+          isAllMode && branchLines.length > 0
+            ? `<div class="flex flex-wrap items-center gap-2">
+                ${branchLines
+                  .map(
+                    (bl) => `
+                  <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F2F3F5] text-[11px] font-bold text-[#111315]">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${bl.color};"></span>
+                    <span>${Utils.escapeHtml(bl.branch.name.split('-')[0].trim())}</span>
+                    <span class="text-[#7A828E] font-semibold">(${Utils.formatCompactRupiah(bl.totalIncome)})</span>
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>`
+            : ''
+        }
+
+        <!-- Curved SVG Chart with Dashed Crosshair & Frosted Floating Tooltip -->
         <div class="relative w-full select-none" id="revenue-chart-wrap">
           <svg viewBox="0 0 ${W} ${H}" class="w-full h-52 sm:h-60 overflow-visible">
             <defs>
-              <linearGradient id="omzetAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#3E8E63" stop-opacity="0.22" />
-                <stop offset="100%" stop-color="#3E8E63" stop-opacity="0.0" />
-              </linearGradient>
+              ${
+                isAllMode && branchLines.length > 0
+                  ? branchLines
+                      .map(
+                        (bl) => `
+                    <linearGradient id="${bl.gradId}" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="${bl.color}" stop-opacity="0.14" />
+                      <stop offset="100%" stop-color="${bl.color}" stop-opacity="0.0" />
+                    </linearGradient>
+                  `
+                      )
+                      .join('')
+                  : `<linearGradient id="omzetAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="${singleColor}" stop-opacity="0.22" />
+                      <stop offset="100%" stop-color="${singleColor}" stop-opacity="0.0" />
+                    </linearGradient>`
+              }
             </defs>
 
             <!-- Horizontal Grid Lines & Right Y-Axis Labels -->
@@ -547,7 +715,7 @@ window.OptikCloud.OwnerView = {
             ${points
               .map(
                 (p) => `
-              <line x1="${p.x.toFixed(1)}" y1="${padT}" x2="${p.x.toFixed(1)}" y2="${padT + plotH}" stroke="#F1F3F9" stroke-width="1" />
+              <line x1="${p.x.toFixed(1)}" y1="${padT}" x2="${p.x.toFixed(1)}" y2="${baseY}" stroke="#F1F3F9" stroke-width="1" />
               <text x="${p.x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${
                 p.idx === activePt.idx ? '#111315' : '#9CA3AF'
               }" font-size="10" font-weight="${p.idx === activePt.idx ? '800' : '600'}">${p.label}</text>
@@ -555,17 +723,46 @@ window.OptikCloud.OwnerView = {
               )
               .join('')}
 
-            <!-- Area Fill & Smooth Line -->
-            <path d="${areaPath}" fill="url(#omzetAreaGrad)" />
-            <path id="omzet-chart-line" d="${linePath}" fill="none" stroke="#3E8E63" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+            ${
+              isAllMode && branchLines.length > 0
+                ? `
+                  <!-- Multi-Branch Area Fills & Smooth Lines -->
+                  ${branchLines
+                    .map(
+                      (bl) => `
+                    <path d="${bl.areaPath}" fill="url(#${bl.gradId})" />
+                    <path class="omzet-chart-line" d="${bl.linePath}" fill="none" stroke="${bl.color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                  `
+                    )
+                    .join('')}
 
-            <!-- Dashed Crosshair at Active Point -->
-            <line x1="${activePt.x.toFixed(1)}" y1="${padT}" x2="${activePt.x.toFixed(1)}" y2="${padT + plotH}" stroke="#64748B" stroke-width="1.2" stroke-dasharray="4 4" />
-            <line x1="${padL}" y1="${activePt.y.toFixed(1)}" x2="${W - padR}" y2="${activePt.y.toFixed(1)}" stroke="#64748B" stroke-width="1.2" stroke-dasharray="4 4" />
+                  <!-- Vertical Dashed Crosshair at Active Point -->
+                  <line x1="${activePt.x.toFixed(1)}" y1="${padT}" x2="${activePt.x.toFixed(1)}" y2="${baseY}" stroke="#64748B" stroke-width="1.2" stroke-dasharray="4 4" />
 
-            <!-- Active Point Glowing Marker -->
-            <circle cx="${activePt.x.toFixed(1)}" cy="${activePt.y.toFixed(1)}" r="8" fill="#3E8E63" fill-opacity="0.2" />
-            <circle cx="${activePt.x.toFixed(1)}" cy="${activePt.y.toFixed(1)}" r="4.5" fill="#3E8E63" stroke="#FFFFFF" stroke-width="2" />
+                  <!-- Active Point Glowing Markers per Branch -->
+                  ${branchLines
+                    .map(
+                      (bl) => `
+                    <circle cx="${bl.activePoint.x.toFixed(1)}" cy="${bl.activePoint.y.toFixed(1)}" r="7" fill="${bl.color}" fill-opacity="0.22" />
+                    <circle cx="${bl.activePoint.x.toFixed(1)}" cy="${bl.activePoint.y.toFixed(1)}" r="4" fill="${bl.color}" stroke="#FFFFFF" stroke-width="2" />
+                  `
+                    )
+                    .join('')}
+                `
+                : `
+                  <!-- Single-Branch Area Fill & Smooth Line -->
+                  <path d="${areaPath}" fill="url(#omzetAreaGrad)" />
+                  <path class="omzet-chart-line" id="omzet-chart-line" d="${linePath}" fill="none" stroke="${singleColor}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+
+                  <!-- Dashed Crosshair at Active Point -->
+                  <line x1="${activePt.x.toFixed(1)}" y1="${padT}" x2="${activePt.x.toFixed(1)}" y2="${baseY}" stroke="#64748B" stroke-width="1.2" stroke-dasharray="4 4" />
+                  <line x1="${padL}" y1="${activePt.y.toFixed(1)}" x2="${W - padR}" y2="${activePt.y.toFixed(1)}" stroke="#64748B" stroke-width="1.2" stroke-dasharray="4 4" />
+
+                  <!-- Active Point Glowing Marker -->
+                  <circle cx="${activePt.x.toFixed(1)}" cy="${activePt.y.toFixed(1)}" r="8" fill="${singleColor}" fill-opacity="0.2" />
+                  <circle cx="${activePt.x.toFixed(1)}" cy="${activePt.y.toFixed(1)}" r="4.5" fill="${singleColor}" stroke="#FFFFFF" stroke-width="2" />
+                `
+            }
 
             <!-- Interactive Hit Targets -->
             ${points
@@ -588,17 +785,51 @@ window.OptikCloud.OwnerView = {
           <!-- Transparent Frosted-Glass Floating Tooltip -->
           <div
             style="${tipPosStyle}"
-            class="pointer-events-none absolute bg-white/45 backdrop-blur-md border border-white/80 text-[#111315] rounded-2xl px-3.5 py-2.5 shadow-[0_8px_24px_rgba(26,29,46,0.08)] text-[11px] min-w-[148px] transition-all duration-200"
+            class="pointer-events-none absolute bg-white/55 backdrop-blur-md border border-white/80 text-[#111315] rounded-2xl px-3.5 py-2.5 shadow-[0_8px_24px_rgba(26,29,46,0.08)] text-[11px] min-w-[164px] transition-all duration-200"
           >
             <div class="text-[10px] font-bold text-[#7A828E] mb-1">${Utils.escapeHtml(activePt.subLabel)}</div>
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-[#111315]/75 font-semibold flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Omzet</span>
-              <span class="font-extrabold text-[#111315]">${Utils.formatRupiah(activePt.income)}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 mt-0.5">
-              <span class="text-[#111315]/75 font-semibold flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Biaya</span>
-              <span class="font-extrabold text-rose-600">${Utils.formatRupiah(activePt.expense)}</span>
-            </div>
+            ${
+              isAllMode && branchLines.length > 0
+                ? `${branchLines
+                    .map(
+                      (bl) => `
+                  <div class="flex items-center justify-between gap-3 mt-0.5">
+                    <span class="text-[#111315]/80 font-semibold flex items-center gap-1.5 truncate max-w-[105px]">
+                      <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${bl.color};"></span>
+                      <span class="truncate">${Utils.escapeHtml(bl.branch.name.split('-')[0].trim())}</span>
+                    </span>
+                    <span class="font-extrabold text-[#111315] shrink-0">${Utils.formatRupiah(bl.activePoint?.income || 0)}</span>
+                  </div>
+                `
+                    )
+                    .join('')}
+                  <div class="mt-1.5 pt-1.5 border-t border-slate-200/70 space-y-0.5">
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="text-[#111315]/75 font-semibold">Total Omzet</span>
+                      <span class="font-extrabold text-[#111315]">${Utils.formatRupiah(activePt.income)}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="text-[#111315]/75 font-semibold">Pengeluaran</span>
+                      <span class="font-extrabold text-rose-600">-${Utils.formatRupiah(activePt.expense)}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="text-[#111315]/80 font-bold">Bersih</span>
+                      <span class="font-extrabold ${activeNet >= 0 ? 'text-[#256D49]' : 'text-rose-600'}">${Utils.formatRupiah(activeNet)}</span>
+                    </div>
+                  </div>`
+                : `<div class="flex items-center justify-between gap-3">
+                    <span class="text-[#111315]/75 font-semibold flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background-color: ${singleColor};"></span>Omzet</span>
+                    <span class="font-extrabold text-[#111315]">${Utils.formatRupiah(activePt.income)}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-3 mt-0.5">
+                    <span class="text-[#111315]/75 font-semibold flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Pengeluaran</span>
+                    <span class="font-extrabold text-rose-600">-${Utils.formatRupiah(activePt.expense)}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-3 mt-1 pt-1 border-t border-slate-200/70">
+                    <span class="text-[#111315]/80 font-bold">Bersih</span>
+                    <span class="font-extrabold ${activeNet >= 0 ? 'text-[#256D49]' : 'text-rose-600'}">${Utils.formatRupiah(activeNet)}</span>
+                  </div>`
+            }
           </div>
         </div>
       </div>
@@ -608,6 +839,7 @@ window.OptikCloud.OwnerView = {
   renderMiniSparkline(branchId) {
     const { Store } = window.OptikCloud;
     const { buckets, maxVal } = Store.getRevenueSeries(branchId, this.chartRange);
+    const color = this.getBranchChartColor(branchId);
     const W = 72;
     const H = 26;
     const yMax = Math.max(1, maxVal);
@@ -615,10 +847,10 @@ window.OptikCloud.OwnerView = {
       x: buckets.length === 1 ? W / 2 : (i / (buckets.length - 1)) * W,
       y: H - 3 - (b.income / yMax) * (H - 6),
     }));
-    const d = this.buildSmoothPath(pts);
+    const d = this.buildSmoothPath(pts, 3, H - 3);
     return `
       <svg viewBox="0 0 ${W} ${H}" class="w-16 h-6 overflow-visible shrink-0">
-        <path d="${d}" fill="none" stroke="#3E8E63" stroke-width="2" stroke-linecap="round" />
+        <path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" />
       </svg>
     `;
   },
@@ -1556,17 +1788,19 @@ window.OptikCloud.OwnerView = {
       rect.addEventListener('click', selectPoint);
     });
 
-    // GSAP smooth line draw animation on revenue chart
-    const chartLine = document.getElementById('omzet-chart-line');
-    if (chartLine && typeof window.gsap !== 'undefined') {
-      const len = chartLine.getTotalLength ? chartLine.getTotalLength() : 0;
-      if (len > 0) {
-        gsap.fromTo(
-          chartLine,
-          { strokeDasharray: len, strokeDashoffset: len },
-          { strokeDashoffset: 0, duration: 0.75, ease: 'power2.out' }
-        );
-      }
+    // GSAP smooth line draw animation on revenue chart (supports multi-branch lines)
+    const chartLines = document.querySelectorAll('.omzet-chart-line');
+    if (chartLines.length && typeof window.gsap !== 'undefined') {
+      chartLines.forEach((line, idx) => {
+        const len = line.getTotalLength ? line.getTotalLength() : 0;
+        if (len > 0) {
+          gsap.fromTo(
+            line,
+            { strokeDasharray: len, strokeDashoffset: len },
+            { strokeDashoffset: 0, duration: 0.72, delay: idx * 0.06, ease: 'power2.out' }
+          );
+        }
+      });
     }
 
     document.querySelectorAll('[data-owner-tab]').forEach((btn) => {
@@ -1592,6 +1826,40 @@ window.OptikCloud.OwnerView = {
         App.render({ fromSync: true });
       });
     });
+
+    // In-place search for Rincian Pemasukan & Pengeluaran
+    const ownerTxSearchInput = document.getElementById('owner-tx-search-input');
+    const clearOwnerTxSearch = document.getElementById('btn-clear-owner-tx-search');
+    const applyOwnerTxSearch = (rawQuery) => {
+      this.txSearchQuery = rawQuery;
+      const q = rawQuery.trim().toLowerCase();
+      if (clearOwnerTxSearch) clearOwnerTxSearch.classList.toggle('hidden', !rawQuery);
+      const items = document.querySelectorAll('[data-owner-tx-search]');
+      if (!items.length) return;
+      let visibleCount = 0;
+      items.forEach((el) => {
+        const match = !q || (el.dataset.ownerTxSearch || '').includes(q);
+        el.classList.toggle('hidden', !match);
+        if (match) visibleCount += 1;
+      });
+      const emptyEl = document.getElementById('owner-tx-search-empty');
+      if (emptyEl) emptyEl.classList.toggle('hidden', visibleCount > 0);
+    };
+
+    if (ownerTxSearchInput) {
+      ownerTxSearchInput.addEventListener('input', (e) => {
+        applyOwnerTxSearch(e.target.value);
+      });
+    }
+    if (clearOwnerTxSearch) {
+      clearOwnerTxSearch.addEventListener('click', () => {
+        if (ownerTxSearchInput) {
+          ownerTxSearchInput.value = '';
+          ownerTxSearchInput.focus();
+        }
+        applyOwnerTxSearch('');
+      });
+    }
 
     // Owner Cashflow Tab Controls
     document.querySelectorAll('[data-owner-tx-mode]').forEach((btn) => {
